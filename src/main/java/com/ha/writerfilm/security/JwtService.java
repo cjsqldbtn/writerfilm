@@ -1,89 +1,83 @@
 package com.ha.writerfilm.security;
 
-import java.security.Key;
 import java.util.Date;
 
-import org.springframework.http.HttpHeaders;
+import javax.crypto.SecretKey;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.UnsupportedJwtException;
+import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
-import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 
 @Component
-public class JwtService {// JWT 토큰 발급 및 검증을 담당.
-    static final long EXPIRATION_TIME = 86_400_000; // msec단위. 1일
-    static final Key key = Keys.secretKeyFor(SignatureAlgorithm.HS256); // 비밀 키 생성
+@Slf4j
+public class JwtService {
+    private final SecretKey secretKey;
+    private final long expirationMs;
 
-    // 서명된 JWT 토큰 생성 (여기서는 JWT 토큰의 ID만 담음.)
-    public String getToken(String username, Integer memberId) {
-        String token = Jwts.builder()
-                .setSubject(username)
-                .claim("memberId", memberId)
-                .setExpiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
-                .signWith(key)
+    public JwtService(
+            @Value("${jwt.secret}") String secret,
+            @Value("${jwt.expiration-ms}") long expirationMs) {
+        byte[] keyBytes = Decoders.BASE64.decode(secret);
+        this.secretKey = Keys.hmacShaKeyFor(keyBytes);
+        this.expirationMs = expirationMs;
+    }
+
+    public String createToken(String username, String role, Integer memberId) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + expirationMs);
+
+        return Jwts.builder()
+                .subject(username) // 사용자 식별자 (email 등)
+                .claim("memberId", memberId) // 사용자 ID 추가
+                .claim("role", role) // 권한 정보 추가
+                .issuedAt(now) // 발급 시간
+                .expiration(expiryDate) // 만료 시간
+                .signWith(secretKey) // HS256 자동 서명
                 .compact();
-        return token;
     }
 
-    // (요청 권한 부여) 요청 헤더에서 토큰을 가져와서, 토큰을 확인하고 username(아이디)을 얻음.
-    public String getAuthUser(HttpServletRequest request) {
-        String token = request.getHeader(HttpHeaders.AUTHORIZATION);
-
-        System.out.println("(getAuthUser) token : " + token);
-
-        if (token != null && token.startsWith("Bearer")) {
-            token = token.substring(7); // "Bearer "를 제거.
-            System.out.println("(JwtSvc) token:[" + token + "]");
-
-            String username = Jwts.parserBuilder()
-                    .setSigningKey(key)
-                    .build()
-                    .parseClaimsJws(token)
-                    .getBody()
-                    .getSubject();
-            System.out.println("(getAuthUser) username : " + username);
-            if (username != null)
-                return username;
-        }
-        return null;
+    // 2. 토큰에서 username(subject) 추출
+    public String getUsername(String token) {
+        return parseClaims(token).getSubject();
     }
 
-    // (요청 권한 부여) 요청 헤더에서 토큰을 가져와서, 토큰으르 확인하고 memberId을 얻음.
-    public Integer getMemberId(HttpServletRequest request) {
-        String token = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (token != null && token.startsWith("Bearer")) {
-            token = token.substring(7);
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(key)
-                    .build()
-                    .parseClaimsJws(token)
-                    .getBody();
-            return claims.get("memberId", Integer.class);
-        }
-        return null;
+    // 3. 토큰에서 role 추출 (필요시 사용)
+    public String getRole(String token) {
+        return parseClaims(token).get("role", String.class);
     }
 
-    // 토큰을 가지고 memberId 얻기.
-    public Integer getMemberIdFromToken(String token) {
-        if (token == null || token.isBlank()) {
-            return null;
+    // 4. 토큰 유효성 및 만료 여부 검증
+    public boolean validateToken(String token) {
+        try {
+            parseClaims(token);
+            return true;
+        } catch (SecurityException | MalformedJwtException e) {
+            log.warn("잘못된 JWT 서명입니다.");
+        } catch (ExpiredJwtException e) {
+            log.warn("만료된 JWT 토큰입니다.");
+        } catch (UnsupportedJwtException e) {
+            log.warn("지원되지 않는 JWT 토큰입니다.");
+        } catch (IllegalArgumentException e) {
+            log.warn("JWT 토큰이 잘못되었습니다.");
         }
+        return false;
+    }
 
-        // 만약 "Bearer " 접두사가 붙어서 들어온 경우 예외 처리
-        if (token.startsWith("Bearer ")) {
-            token = token.substring(7);
-        }
-
-        Claims claims = Jwts.parserBuilder()
-                .setSigningKey(key)
+    // 내부 클레임 파싱 공통 메서드
+    private Claims parseClaims(String token) {
+        return Jwts.parser()
+                .verifyWith(secretKey)
                 .build()
-                .parseClaimsJws(token)
-                .getBody();
-
-        return claims.get("memberId", Integer.class);
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
 }

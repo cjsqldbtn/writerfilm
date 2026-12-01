@@ -14,4 +14,5 @@ public class MemberDto {
     String loginId;
     String passwordHash;
     String penName;
+    String role;
 }

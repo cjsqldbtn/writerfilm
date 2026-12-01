@@ -8,7 +8,6 @@ public class WriterfilmApplication {
 
 	public static void main(String[] args) {
 		SpringApplication.run(WriterfilmApplication.class, args);
-		// git 이름 변경 확인
 	}
 
 }

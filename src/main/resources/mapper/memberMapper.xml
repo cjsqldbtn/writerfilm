@@ -5,7 +5,7 @@
 <mapper namespace="com.ha.writerfilm.member.MemberMapper">
 	<select id="getMemberDtoByEmail" resultType="com.ha.writerfilm.member.dto.MemberDto">
         <![CDATA[
-			SELECT member_id memberId, login_id loginId, password_hash passwordHash, penname penname
+			SELECT member_id memberId, login_id loginId, password_hash passwordHash, penname penname, role role
 			FROM member
 			WHERE login_id = #{email}
 		]]>

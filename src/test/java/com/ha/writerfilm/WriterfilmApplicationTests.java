@@ -15,7 +15,7 @@ class WriterfilmApplicationTests {
 	void getMemberDtoByEmailTest() {
 		String email = "a";
 
-		// System.out.println(mDao.getMemberDtoByEmail(email).getMemberId());
+		System.out.println(mDao.getMemberDtoByEmail(email).getMemberId());
 	}
 
 }
