@@ -28,7 +28,7 @@ public class JwtService {// JWT 토큰 발급 및 검증을 담당.
         return token;
     }
 
-    // (요청 권한 부여) 요청 헤더에서 토큰을 가져와서, 토큰으르 확인하고 username(아이디)을 얻음.
+    // (요청 권한 부여) 요청 헤더에서 토큰을 가져와서, 토큰을 확인하고 username(아이디)을 얻음.
     public String getAuthUser(HttpServletRequest request) {
         String token = request.getHeader(HttpHeaders.AUTHORIZATION);
 
