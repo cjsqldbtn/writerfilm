@@ -18,7 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Component
 @Slf4j
-public class JwtService {
+public class JwtService { // Provider 역할
     private final SecretKey secretKey;
     private final long expirationMs;
 
@@ -35,7 +35,7 @@ public class JwtService {
         Date expiryDate = new Date(now.getTime() + expirationMs);
 
         return Jwts.builder()
-                .subject(username) // 사용자 식별자 (email 등)
+                .subject(username) // 사용자 식별자 (email)
                 .claim("memberId", memberId) // 사용자 ID 추가
                 .claim("role", role) // 권한 정보 추가
                 .issuedAt(now) // 발급 시간
@@ -44,17 +44,17 @@ public class JwtService {
                 .compact();
     }
 
-    // 2. 토큰에서 username(subject) 추출
+    // 토큰에서 username(email) 추출
     public String getUsername(String token) {
         return parseClaims(token).getSubject();
     }
 
-    // 3. 토큰에서 role 추출 (필요시 사용)
+    // 토큰에서 role 추출 (필요시 사용)
     public String getRole(String token) {
         return parseClaims(token).get("role", String.class);
     }
 
-    // 4. 토큰 유효성 및 만료 여부 검증
+    // 토큰 유효성 및 만료 여부 검증
     public boolean validateToken(String token) {
         try {
             parseClaims(token);

@@ -14,4 +14,20 @@ public interface MemberMapper {
      * @return
      */
     MemberDto getMemberDtoByEmail(@Param("email") String email);
+
+    /**
+     * 로그인 가능 여부 확인
+     * 
+     * @param email
+     * @param password
+     * @return
+     */
+    MemberDto canLogin(@Param("email") String email, @Param("password") String password);
+
+    /**
+     * 회원가입
+     * 
+     * @param memberDto
+     */
+    int insertMember(@Param("memberDto") MemberDto memberDto);
 }
