@@ -1,0 +1,2961 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovelStudio Pro v3 — 웹소설 작가를 위한 통합 집필 관리 시스템</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonts: Pretendard, Inter, Noto Serif KR -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            serif: ['"Noto Serif KR"', 'Georgia', 'serif'],
+          },
+          colors: {
+            slate: {
+              850: '#172033',
+              925: '#0d1321',
+              950: '#090d16',
+            }
+          },
+          boxShadow: {
+            'soft': '0 2px 12px -2px rgba(15, 23, 42, 0.06), 0 1px 3px -1px rgba(15, 23, 42, 0.03)',
+            'card': '0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.02)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Pretendard', 'Inter', sans-serif;
+      letter-spacing: -0.015em;
+    }
+
+    /* 정제된 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.55);
+    }
+
+    /* 집중 모드(Focus Mode) */
+    .focus-mode-active .editor-paragraph {
+      opacity: 0.22;
+      filter: blur(1.4px);
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .focus-mode-active .editor-paragraph.active-paragraph {
+      opacity: 1;
+      filter: blur(0);
+      background-color: rgba(79, 70, 229, 0.045);
+      border-left: 3px solid #4F46E5;
+      padding-left: 14px;
+      border-radius: 0 6px 6px 0;
+    }
+    .dark .focus-mode-active .editor-paragraph.active-paragraph {
+      background-color: rgba(99, 102, 241, 0.14);
+    }
+
+    /* 모바일 뷰어 테마 */
+    .viewer-theme-LIGHT { background-color: #FFFFFF; color: #1E293B; }
+    .viewer-theme-SEPIA { background-color: #F6EFE0; color: #3E3122; }
+    .viewer-theme-DARK { background-color: #141518; color: #CBD5E1; }
+
+    /* 커스텀 레인지 슬라이더 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      height: 4px;
+      border-radius: 999px;
+      background: #E2E8F0;
+    }
+    .dark input[type="range"] {
+      background: #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #4F46E5;
+      cursor: pointer;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    }
+
+    /* 메인 사이드바 슬림(아이콘) 모드 스타일 */
+    #sidebar.slim-sidebar {
+      width: 4.25rem;
+    }
+    #sidebar.slim-sidebar .sidebar-hide-on-slim {
+      display: none !important;
+    }
+    #sidebar.slim-sidebar .sub-nav-btn {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-indigo-500/20">
+
+  <div class="flex h-screen overflow-hidden">
+
+    <!-- 모바일 사이드바 오버레이 -->
+    <div id="sidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-xs hidden lg:hidden"></div>
+
+    <!-- ===================================================================== -->
+    <!-- 1. 최좌측 메인 네비게이션 사이드바 (수정사항 #4: 접기/펼치기 지원) -->
+    <!-- ===================================================================== -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-64 transform -translate-x-full lg:translate-x-0 lg:static bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col justify-between transition-all duration-200 ease-out shrink-0">
+      <div class="flex flex-col min-h-0 flex-1">
+        <!-- 브랜드 로고 & 메인 사이드바 접기 토글 버튼 -->
+        <div class="h-14 px-3.5 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm shrink-0">
+              <i data-lucide="feather" class="w-4 h-4"></i>
+            </div>
+            <div class="flex items-center gap-1.5 sidebar-hide-on-slim truncate">
+              <span class="font-bold text-sm tracking-tight">NovelStudio</span>
+              <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">v3.0</span>
+            </div>
+          </div>
+
+          <!-- 데스크톱 메인 사이드바 접기/펼치기 버튼 -->
+          <button onclick="toggleMainSidebarCollapse()" class="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="메인 사이드바 접기/펼치기">
+            <i id="mainSidebarCollapseIcon" data-lucide="panel-left-close" class="w-4 h-4"></i>
+          </button>
+
+          <!-- 모바일 닫기 버튼 -->
+          <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- 현재 작업 중인 작품 스위처 (작품 변경 시 캐릭터/메일/에디터 연동) -->
+        <div class="p-3 shrink-0 sidebar-hide-on-slim">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+              <span>현재 선택 작품</span>
+              <span id="novelContractStatusTag" class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>계약·연재중
+              </span>
+            </div>
+            <select id="novelSelector" onchange="switchNovel(this.value)" class="w-full bg-transparent font-bold text-xs text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer truncate">
+              <option value="novel1" class="dark:bg-slate-900">회귀자의 마탑 경영기</option>
+              <option value="novel2" class="dark:bg-slate-900">별빛 아래 도서관</option>
+              <option value="novel3" class="dark:bg-slate-900">심연의 연대기</option>
+            </select>
+            <div class="mt-2.5 flex items-center gap-2">
+              <div class="flex-1 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div id="novelProgressBar" class="bg-indigo-600 h-full rounded-full transition-all" style="width: 68.5%"></div>
+              </div>
+              <span id="novelProgressText" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">68.5%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 계층형 아코디언 내비게이션 -->
+        <nav class="flex-1 overflow-y-auto px-2.5 py-1.5 space-y-3">
+          <!-- 1. 대시보드 -->
+          <div>
+            <button onclick="switchTab('dashboard')" data-tab="dashboard" title="대시보드" class="sub-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all">
+              <i data-lucide="layout-grid" class="w-4 h-4 shrink-0"></i>
+              <span class="sidebar-hide-on-slim truncate">대시보드 (통합 요약)</span>
+            </button>
+          </div>
+
+          <!-- 2. 작품 및 집필 -->
+          <div class="space-y-0.5">
+            <button onclick="toggleNavGroup('group-writing')" class="sidebar-hide-on-slim w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300">
+              <span>작품 및 집필</span>
+              <i id="icon-group-writing" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
+            </button>
+            <div id="group-writing" class="space-y-0.5">
+              <button onclick="switchTab('editor')" data-tab="editor" title="집필 에디터" class="sub-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <i data-lucide="pen-tool" class="w-4 h-4 shrink-0"></i>
+                  <span class="sidebar-hide-on-slim truncate">집필 에디터</span>
+                </span>
+                <span id="sidebarCurrentChBadge" class="sidebar-hide-on-slim text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-semibold">4화</span>
+              </button>
+              <button onclick="switchTab('storyboard')" data-tab="storyboard" title="회차별 스토리보드" class="sub-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <i data-lucide="git-branch" class="w-4 h-4 shrink-0"></i>
+                  <span class="sidebar-hide-on-slim truncate">회차별 스토리보드</span>
+                </span>
+                <span id="sidebarNeedsCheckBadge" class="sidebar-hide-on-slim px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">2</span>
+              </button>
+              <button onclick="switchTab('versions')" data-tab="versions" title="원고 버전 및 내보내기" class="sub-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <i data-lucide="history" class="w-4 h-4 shrink-0"></i>
+                <span class="sidebar-hide-on-slim truncate">원고 버전 및 내보내기</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. 일정 및 통계 -->
+          <div class="space-y-0.5">
+            <button onclick="toggleNavGroup('group-schedule')" class="sidebar-hide-on-slim w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300">
+              <span>일정 및 통계</span>
+              <i id="icon-group-schedule" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
+            </button>
+            <div id="group-schedule" class="space-y-0.5">
+              <button onclick="switchTab('calendar')" data-tab="calendar" title="집필 일정 달력 & 휴식일" class="sub-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <i data-lucide="calendar-days" class="w-4 h-4 shrink-0"></i>
+                <span class="sidebar-hide-on-slim truncate">집필 일정 달력 & 휴식일</span>
+              </button>
+              <button onclick="switchTab('stats')" data-tab="stats" title="일별·작품별 집필 통계" class="sub-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+                <span class="sidebar-hide-on-slim truncate">일별·작품별 집필 통계</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. 설정 관리 -->
+          <div class="space-y-0.5">
+            <button onclick="toggleNavGroup('group-world')" class="sidebar-hide-on-slim w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300">
+              <span>설정 관리</span>
+              <i id="icon-group-world" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
+            </button>
+            <div id="group-world" class="space-y-0.5">
+              <button onclick="switchTab('characters')" data-tab="characters" title="캐릭터 시트 & 양식" class="sub-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
+                <span class="sidebar-hide-on-slim truncate">캐릭터 시트 & 양식</span>
+              </button>
+              <button onclick="switchTab('worldbuilding')" data-tab="worldbuilding" title="세계관 시트" class="sub-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <i data-lucide="globe" class="w-4 h-4 shrink-0"></i>
+                <span class="sidebar-hide-on-slim truncate">세계관 시트</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 5. 출판사 관리 (수정사항 #5, #6, #7: 메일 정리함 & 정산 탭 분리) -->
+          <div class="space-y-0.5">
+            <button onclick="toggleNavGroup('group-publisher')" class="sidebar-hide-on-slim w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300">
+              <span>출판사 관리</span>
+              <i id="icon-group-publisher" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform"></i>
+            </button>
+            <div id="group-publisher" class="space-y-0.5">
+              <button onclick="switchTab('pub-mail')" data-tab="pub-mail" title="메일 정리함 (출판사·양식)" class="sub-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <i data-lucide="inbox" class="w-4 h-4 shrink-0"></i>
+                  <span class="sidebar-hide-on-slim truncate">메일 정리함</span>
+                </span>
+                <span id="sidebarContractedCountBadge" class="sidebar-hide-on-slim text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 font-bold">계약 2</span>
+              </button>
+              <button onclick="switchTab('pub-settlement')" data-tab="pub-settlement" title="정산 및 수익 관리" class="sub-nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all">
+                <i data-lucide="wallet" class="w-4 h-4 shrink-0"></i>
+                <span class="sidebar-hide-on-slim truncate">정산 및 수익 관리</span>
+              </button>
+            </div>
+          </div>
+        </nav>
+      </div>
+
+      <!-- 하단 작가 프로필 & 테마 전환 -->
+      <div class="p-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5 shrink-0">
+        <div class="flex items-center justify-between px-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <span class="flex items-center gap-1.5 sidebar-hide-on-slim">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            Oracle 11g 동기화
+          </span>
+          <button onclick="toggleDarkMode()" class="mx-auto lg:mx-0 p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="다크/라이트 모드">
+            <i id="themeIcon" data-lucide="moon" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <div class="sidebar-hide-on-slim flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/60 dark:border-slate-800">
+          <div class="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0">청</div>
+          <div class="text-xs min-w-0">
+            <p class="font-bold truncate">청월(靑月) 작가</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">연속 집필 14일째 🔥</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===================================================================== -->
+    <!-- 2. 메인 콘텐츠 래퍼 -->
+    <!-- ===================================================================== -->
+    <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <!-- 상단 글로벌 헤더 -->
+      <header class="h-14 px-4 lg:px-6 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0 z-20">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 truncate">
+            <span id="breadcrumbParent" class="hidden sm:inline font-medium">홈</span>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 hidden sm:inline"></i>
+            <h2 id="pageTitle" class="text-sm font-bold text-slate-900 dark:text-white truncate">대시보드</h2>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-medium border border-indigo-200/60 dark:border-indigo-800/60">
+            <i data-lucide="target" class="w-3.5 h-3.5"></i>
+            <span>오늘 권장 목표: <strong id="headerDailyGoal">2,955자</strong></span>
+          </div>
+          <button onclick="switchTab('editor')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all">
+            <i data-lucide="pen-line" class="w-3.5 h-3.5"></i>
+            <span>집필실 이동</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- 뷰포트 컨테이너 -->
+      <main id="mainScrollArea" class="flex-1 overflow-y-auto">
+
+        <!-- ================================================================= -->
+        <!-- VIEW 1: 대시보드 -->
+        <!-- ================================================================= -->
+        <section id="tab-dashboard" class="tab-content p-4 lg:p-7 space-y-6 max-w-7xl mx-auto">
+          <!-- 상단 4종 KPI 카드 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                <span>오늘의 순증가 집필량</span>
+                <span class="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"><i data-lucide="pen-tool" class="w-3.5 h-3.5"></i></span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-bold tracking-tight">2,410자</span>
+                <span class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">81.5% 달성</span>
+              </div>
+              <div class="mt-3 w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="bg-indigo-600 h-full rounded-full" style="width: 81.5%"></div>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                <span>마감 D-Day (휴식일 제외)</span>
+                <span class="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400"><i data-lucide="calendar" class="w-3.5 h-3.5"></i></span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-bold tracking-tight">D-30</span>
+                <span class="text-xs text-slate-500 dark:text-slate-400">실집필 <strong id="dashWorkDays" class="text-slate-800 dark:text-slate-200">22일</strong> (휴식 <span id="dashRestDays">8일</span>)</span>
+              </div>
+              <p class="mt-2.5 text-xs text-slate-500 dark:text-slate-400">남은 분량: <strong class="text-slate-800 dark:text-slate-200">65,000자</strong></p>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                <span>연속 집필 스트릭</span>
+                <span class="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400"><i data-lucide="flame" class="w-3.5 h-3.5"></i></span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-bold tracking-tight">14일 연속</span>
+                <span class="text-xs text-slate-400">최장 32일</span>
+              </div>
+              <p class="mt-2.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">등록 휴식일 스트릭 자동 보호 중</p>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                <span>스토리보드 확인 필요</span>
+                <span class="p-1.5 rounded-lg bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i></span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span id="dashNeedsCheckCount" class="text-2xl font-bold text-red-600 dark:text-red-400 tracking-tight">2건</span>
+                <span class="text-xs text-slate-400">복선·설정 재검수</span>
+              </div>
+              <button onclick="switchTab('storyboard', true)" class="mt-2.5 text-xs text-red-600 dark:text-red-400 font-semibold hover:underline inline-flex items-center gap-1">
+                <span>붉은 강조 항목 바로 확인</span>
+                <i data-lucide="arrow-right" class="w-3 h-3"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- 컴팩트 잔디 + 우측 작가 마일스톤 배너 -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div class="lg:col-span-7 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card flex flex-col justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 class="font-bold text-sm flex items-center gap-1.5">
+                    <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
+                    집필 습관 히트맵 (최근 16주)
+                  </h3>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">일별 추가 글자 수 · 하늘색은 휴식일입니다.</p>
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] text-slate-400">
+                  <span>0</span>
+                  <span class="w-2.5 h-2.5 rounded-[2px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"></span>
+                  <span class="w-2.5 h-2.5 rounded-[2px] bg-emerald-200 dark:bg-emerald-900"></span>
+                  <span class="w-2.5 h-2.5 rounded-[2px] bg-emerald-400 dark:bg-emerald-700"></span>
+                  <span class="w-2.5 h-2.5 rounded-[2px] bg-emerald-600 dark:bg-emerald-500"></span>
+                  <span>3천+</span>
+                  <span class="ml-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-700 flex items-center gap-1 text-sky-600 dark:text-sky-400 font-medium">
+                    <span class="w-2.5 h-2.5 rounded-[2px] bg-sky-200 dark:bg-sky-900 border border-sky-400"></span>휴식
+                  </span>
+                </div>
+              </div>
+
+              <div class="py-1 overflow-x-auto">
+                <div id="grassGrid" class="inline-grid grid-flow-col grid-rows-7 gap-1"></div>
+              </div>
+
+              <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>최근 16주 누적 추가: <strong class="text-slate-800 dark:text-slate-200">142,800자</strong></span>
+                <button onclick="switchTab('calendar')" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">일정 달력 관리 →</button>
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 text-white p-6 flex flex-col justify-between shadow-soft">
+              <div class="absolute -right-8 -top-8 w-40 h-40 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+              <div class="relative z-10">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-xs text-[11px] font-semibold tracking-wide">
+                  ✨ WRITER MILESTONE
+                </span>
+                <h3 class="text-lg font-bold mt-3 leading-snug">
+                  완결까지 단 31.5% 남았습니다!<br/>
+                  오늘 545자만 더 쓰면 목표 달성
+                </h3>
+                <p class="text-xs text-indigo-100 mt-2 leading-relaxed">
+                  이번 주 일요일 정기 휴식일이 반영되어 있습니다. 4화 시계탑 비밀 서고 집필을 이어서 마무리해 보세요.
+                </p>
+              </div>
+
+              <div class="relative z-10 mt-5 flex items-center gap-2.5">
+                <button onclick="switchTab('editor')" class="px-4 py-2 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 text-xs font-bold shadow-sm transition-colors">
+                  4화 이어서 집필하기
+                </button>
+                <button onclick="switchTab('pub-mail')" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold backdrop-blur-xs transition-colors">
+                  출판사 메일함
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 하단 2단: 작품 진행률 & 최근 수정 회차 -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm">연재 및 기획 작품 현황</h3>
+                <span class="text-xs text-slate-400">총 3작품</span>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between items-center mb-1.5">
+                  <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">✓ 한빛판타지 계약 완료 · 카카오페이지 연재</span>
+                  <span class="text-xs font-bold">137,000 / 200,000자</span>
+                </div>
+                <h4 class="font-bold text-sm mb-2.5">회귀자의 마탑 경영기</h4>
+                <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div class="bg-indigo-600 h-full rounded-full" style="width: 68.5%"></div>
+                </div>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between items-center mb-1.5">
+                  <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">✓ 문학의숲 계약 완료 · 네이버 시리즈 비축</span>
+                  <span class="text-xs font-bold">42,500 / 100,000자</span>
+                </div>
+                <h4 class="font-bold text-sm mb-2.5">별빛 아래 도서관</h4>
+                <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div class="bg-emerald-600 h-full rounded-full" style="width: 42.5%"></div>
+                </div>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+                <div class="flex justify-between items-center mb-1.5">
+                  <span class="text-[11px] font-semibold text-amber-600 dark:text-amber-400">투고 검토 중 · 신작 기획</span>
+                  <span class="text-xs font-bold">15,200 / 150,000자</span>
+                </div>
+                <h4 class="font-bold text-sm mb-2.5">심연의 연대기</h4>
+                <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                  <div class="bg-amber-500 h-full rounded-full" style="width: 10.1%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-sm">회귀자의 마탑 경영기 — 최근 회차</h3>
+                <button onclick="switchTab('editor')" class="text-xs text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">전체 회차 보기 →</button>
+              </div>
+              <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                <div class="py-3 flex items-center justify-between">
+                  <div>
+                    <p class="text-xs font-bold">4화. 시계탑의 비밀 서고</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">집필 중 · 방금 전 수정</p>
+                  </div>
+                  <button onclick="openChapterInEditor(4)" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition-colors">이어쓰기</button>
+                </div>
+                <div class="py-3 flex items-center justify-between">
+                  <div>
+                    <p class="text-xs font-bold">3화. 황실 도서관의 비밀 계약</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">퇴고 완료 · 어제</p>
+                  </div>
+                  <button onclick="openChapterInEditor(3)" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition-colors">열기</button>
+                </div>
+                <div class="py-3 flex items-center justify-between">
+                  <div>
+                    <p class="text-xs font-bold">2화. 반지의 문양에 대한 단서</p>
+                    <p class="text-[11px] text-red-500 font-medium mt-0.5">⚠️ 스토리보드 확인 필요 연동</p>
+                  </div>
+                  <button onclick="openChapterInEditor(2)" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition-colors">열기</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 2: 집필 에디터 (수정사항 #1: 접이식 회차 사이드바 + 상단 스토리보드 + 우측 모바일 미리보기) -->
+        <!-- ================================================================= -->
+        <section id="tab-editor" class="tab-content hidden h-[calc(100vh-3.5rem)] flex flex-col overflow-hidden">
+
+          <!-- 상단 접이식 스토리보드 헤더 -->
+          <div class="bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+            <div class="px-4 lg:px-6 py-2 flex items-center justify-between bg-slate-50/80 dark:bg-slate-850/80">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <i data-lucide="git-branch" class="w-3.5 h-3.5 text-indigo-600"></i>
+                  현재 회차 연결 스토리보드
+                </span>
+                <span id="headerSbCountBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-semibold">2건 연결됨</span>
+                <span id="headerSbAlertBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950 text-red-600 dark:text-red-400 font-bold">⚠️ 확인 필요 포함</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="switchTab('storyboard')" class="text-[11px] text-slate-500 hover:text-indigo-600 font-medium hidden sm:inline">전체 보드 관리</button>
+                <button id="toggleSbHeaderBtn" onclick="toggleStoryboardHeader()" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-semibold flex items-center gap-1 transition-colors">
+                  <span id="toggleSbHeaderText">접기</span>
+                  <i id="toggleSbHeaderIcon" data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+
+            <div id="editorStoryboardHeaderBody" class="px-4 lg:px-6 py-2.5 border-t border-slate-100 dark:border-slate-800/80 transition-all">
+              <div id="editorHeaderSbCards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+            </div>
+          </div>
+
+          <!-- 3단 분할 워크스페이스: [좌측 회차 사이드바] + [중앙 에디터] + [우측 모바일 미리보기] -->
+          <div class="flex-1 flex min-h-0 overflow-hidden">
+
+            <!-- ============================================================= -->
+            <!-- 수정사항 #1 & #4: 좌측 회차순 사이드바 (접기/펼치기 지원) -->
+            <!-- ============================================================= -->
+            <aside id="editorChapterSidebar" class="w-64 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col shrink-0 transition-all duration-200 overflow-hidden">
+              <div class="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-850/70 shrink-0">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <i data-lucide="list-ordered" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                  <span class="font-bold text-xs truncate">회차 목록 (회차순)</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button onclick="addNewChapter()" class="p-1 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100" title="새 회차 추가">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button onclick="toggleChapterSidebar(false)" class="p-1 rounded-md text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800" title="회차 사이드바 접기">
+                    <i data-lucide="panel-left-close" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 회차 검색 및 정렬 상태 -->
+              <div class="p-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+                <div class="relative">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"></i>
+                  <input id="chapterSearchInput" type="text" oninput="renderChapterSidebarList()" placeholder="회차 번호 또는 제목 검색..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 text-[11px] focus:outline-none focus:border-indigo-400" />
+                </div>
+              </div>
+
+              <!-- 회차순 리스트 -->
+              <div id="chapterSidebarList" class="flex-1 overflow-y-auto p-2 space-y-1">
+                <!-- JS로 1화~최신화 회차순 렌더링 -->
+              </div>
+
+              <div class="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/60 text-[11px] text-slate-500 flex items-center justify-between shrink-0">
+                <span>총 <strong id="totalChapterCountLabel" class="text-slate-800 dark:text-slate-200">5화</strong></span>
+                <button onclick="addNewChapter()" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">+ 다음 화 추가</button>
+              </div>
+            </aside>
+
+            <!-- ============================================================= -->
+            <!-- 중앙: 집필 에디터 워크스페이스 -->
+            <!-- ============================================================= -->
+            <div class="flex-1 flex flex-col min-w-0 bg-[#F8FAFC] dark:bg-slate-950">
+
+              <!-- 에디터 툴바 -->
+              <div class="px-4 py-2 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <!-- 회차 사이드바 펼치기 버튼 (접혀 있을 때 노출) -->
+                  <button id="openChapterSidebarBtn" onclick="toggleChapterSidebar(true)" class="hidden px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 transition-colors" title="회차 목록 사이드바 열기">
+                    <i data-lucide="panel-left-open" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <span>회차 목록</span>
+                  </button>
+
+                  <!-- 서식 버튼 -->
+                  <div class="flex items-center gap-0.5">
+                    <button onclick="formatDoc('bold')" class="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300" title="굵게"><i data-lucide="bold" class="w-3.5 h-3.5"></i></button>
+                    <button onclick="formatDoc('italic')" class="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300" title="기울임"><i data-lucide="italic" class="w-3.5 h-3.5"></i></button>
+                    <button onclick="formatDoc('underline')" class="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300" title="밑줄"><i data-lucide="underline" class="w-3.5 h-3.5"></i></button>
+                    <button onclick="insertSeparator()" class="px-2 py-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-500" title="구분선 삽입">***</button>
+                  </div>
+
+                  <!-- 에디터 본문 폭 & 글자 크기 커스텀 슬라이더 -->
+                  <div class="hidden xl:flex items-center gap-3 pl-3 border-l border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div class="flex items-center gap-1.5">
+                      <i data-lucide="move-horizontal" class="w-3.5 h-3.5 text-indigo-500"></i>
+                      <span>용지 폭</span>
+                      <input id="editorWidthSlider" type="range" min="520" max="1080" step="20" value="740" oninput="updateEditorCustomLayout()" class="w-20" />
+                      <span id="editorWidthLabel" class="font-bold text-slate-700 dark:text-slate-200 w-10">740px</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <i data-lucide="type" class="w-3.5 h-3.5 text-indigo-500"></i>
+                      <span>글자</span>
+                      <input id="editorFontSlider" type="range" min="14" max="22" step="1" value="16" oninput="updateEditorCustomLayout()" class="w-16" />
+                      <span id="editorFontLabel" class="font-bold text-slate-700 dark:text-slate-200 w-8">16px</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 우측 액션 버튼 -->
+                <div class="flex items-center gap-2">
+                  <span id="autoSaveStatus" class="text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 px-1.5">
+                    <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">저장됨</span>
+                  </span>
+
+                  <button id="focusModeBtn" onclick="toggleFocusMode()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                    <span>집중 모드</span>
+                  </button>
+
+                  <button id="toggleMobileSidebarPreviewBtn" onclick="toggleMobilePreviewDrawer()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all">
+                    <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                    <span id="mobilePreviewBtnLabel">모바일 미리보기 접기</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 스크롤 가능한 원고 용지 영역 -->
+              <div class="flex-1 overflow-y-auto p-4 sm:p-6 flex justify-center">
+                <div id="editorPaperContainer" style="max-width: 740px;" class="w-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-soft flex flex-col min-h-[540px] transition-all duration-150">
+                  <div class="px-6 sm:px-10 pt-7 pb-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                    <input id="chapterTitleInput" type="text" value="4화. 시계탑의 비밀 서고" oninput="handleChapterTitleEdit()" class="flex-1 text-xl sm:text-2xl font-bold bg-transparent focus:outline-none tracking-tight" />
+                    <select id="chapterStatusSelect" onchange="handleChapterStatusEdit()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold focus:outline-none">
+                      <option value="집필 중">집필 중</option>
+                      <option value="퇴고 중">퇴고 중</option>
+                      <option value="연재 완료">연재 완료</option>
+                    </select>
+                  </div>
+
+                  <div id="richEditorContainer" style="font-size: 16px; line-height: 1.85;" class="flex-1 px-6 sm:px-10 py-6 space-y-4 font-serif focus:outline-none" contenteditable="true" oninput="handleEditorInput()" onclick="updateActiveParagraph()" onkeyup="updateActiveParagraph()"></div>
+
+                  <!-- 하단 글자 수 & 스냅샷 바 -->
+                  <div class="px-6 py-2.5 bg-slate-50/80 dark:bg-slate-850/80 border-t border-slate-100 dark:border-slate-800 rounded-b-2xl flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <div class="flex items-center gap-4">
+                      <span>공백 포함 <strong id="charCountWithSpace" class="text-slate-800 dark:text-slate-200">0자</strong></span>
+                      <span>공백 제외 <strong id="charCountNoSpace" class="text-slate-800 dark:text-slate-200">0자</strong></span>
+                    </div>
+                    <button onclick="createManualVersion()" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline flex items-center gap-1">
+                      <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+                      <span>버전 스냅샷 저장</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- 우측: 도킹형 모바일 미리보기 사이드바 (접기/펼치기 지원) -->
+            <!-- ============================================================= -->
+            <aside id="mobilePreviewSidebar" class="w-full sm:w-[400px] xl:w-[420px] bg-white dark:bg-slate-900 border-l border-slate-200/80 dark:border-slate-800 flex flex-col shrink-0 transition-all duration-200 overflow-hidden">
+              <div class="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-850/70 shrink-0">
+                <div class="flex items-center gap-1.5">
+                  <i data-lucide="smartphone" class="w-4 h-4 text-indigo-600"></i>
+                  <span class="font-bold text-xs">플랫폼별 모바일 미리보기</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button onclick="togglePresetControls()" class="px-2 py-1 rounded-md text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100">
+                    수치 설정
+                  </button>
+                  <button onclick="toggleMobilePreviewDrawer(false)" class="p-1 rounded-md text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800" title="모바일 미리보기 접기">
+                    <i data-lucide="panel-right-close" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="p-3 border-b border-slate-200/80 dark:border-slate-800 space-y-2.5 shrink-0 bg-slate-50/40 dark:bg-slate-900">
+                <div id="platformPresetTabs" class="flex flex-wrap gap-1.5"></div>
+
+                <div id="presetControlsBody" class="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-2 text-[11px]">
+                  <div class="flex items-center gap-2">
+                    <input id="presetNameInput" type="text" placeholder="플랫폼 이름" class="flex-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold focus:outline-none" />
+                    <div class="flex rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700">
+                      <button type="button" onclick="setPreviewTheme('LIGHT')" class="px-2 py-1 bg-white text-slate-800 font-semibold">백</button>
+                      <button type="button" onclick="setPreviewTheme('SEPIA')" class="px-2 py-1 bg-[#F6EFE0] text-[#3E3122] font-semibold">미</button>
+                      <button type="button" onclick="setPreviewTheme('DARK')" class="px-2 py-1 bg-slate-900 text-slate-200 font-semibold">흑</button>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                    <div>
+                      <div class="flex justify-between text-slate-500"><span>화면 폭</span><strong id="valViewportWidth" class="text-indigo-600 dark:text-indigo-400">360px</strong></div>
+                      <input id="rangeViewportWidth" type="range" min="300" max="390" step="2" oninput="applyPreviewStyles()" class="w-full" />
+                    </div>
+                    <div>
+                      <div class="flex justify-between text-slate-500"><span>표시 크기</span><strong id="valFontSize" class="text-indigo-600 dark:text-indigo-400">16px</strong></div>
+                      <input id="rangeFontSize" type="range" min="13" max="21" step="1" oninput="applyPreviewStyles()" class="w-full" />
+                    </div>
+                    <div>
+                      <div class="flex justify-between text-slate-500"><span>기본 줄간격</span><strong id="valLineHeight" class="text-indigo-600 dark:text-indigo-400">1.75</strong></div>
+                      <input id="rangeLineHeight" type="range" min="1.3" max="2.3" step="0.05" oninput="applyPreviewStyles()" class="w-full" />
+                    </div>
+                    <div>
+                      <div class="flex justify-between text-slate-500"><span>문단 간격</span><strong id="valParagraphGap" class="text-indigo-600 dark:text-indigo-400">18px</strong></div>
+                      <input id="rangeParagraphGap" type="range" min="4" max="32" step="2" oninput="applyPreviewStyles()" class="w-full" />
+                    </div>
+                    <div class="col-span-2">
+                      <div class="flex justify-between text-slate-500"><span>첫 줄 들여쓰기 크기</span><strong id="valIndentSize" class="text-indigo-600 dark:text-indigo-400">16px</strong></div>
+                      <input id="rangeIndentSize" type="range" min="0" max="32" step="2" oninput="applyPreviewStyles()" class="w-full" />
+                    </div>
+                  </div>
+
+                  <div class="flex gap-1.5 pt-1">
+                    <button onclick="saveCurrentPlatformPreset()" class="flex-1 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-colors">설정 저장</button>
+                    <button onclick="saveAsNewPlatformPreset()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold">+ 새 플랫폼</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto p-4 bg-slate-100/80 dark:bg-slate-950 flex justify-center items-start">
+                <div id="phoneFrame" style="width: 360px;" class="max-w-full min-h-[500px] rounded-[28px] border-[6px] border-slate-800 dark:border-slate-700 shadow-xl overflow-hidden flex flex-col transition-all duration-150 viewer-theme-LIGHT">
+                  <div class="px-4 py-2 border-b border-black/10 dark:border-white/10 flex items-center justify-between text-[10px] opacity-75 shrink-0">
+                    <span id="phoneHeaderPlatformName" class="font-bold">카카오페이지</span>
+                    <span id="phoneHeaderSpec">360px · 16px</span>
+                  </div>
+                  <div id="phoneViewportBody" class="flex-1 px-4 py-4 font-serif"></div>
+                  <div class="px-4 py-2 border-t border-black/10 dark:border-white/10 flex items-center justify-between text-[10px] opacity-65 shrink-0">
+                    <span>◀ 이전화</span>
+                    <span>뷰어 설정</span>
+                    <span>다음화 ▶</span>
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 3: 회차별 스토리보드 -->
+        <!-- ================================================================= -->
+        <section id="tab-storyboard" class="tab-content hidden p-4 lg:p-7 space-y-5 max-w-7xl mx-auto">
+          <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-card">
+            <div>
+              <h3 class="font-bold text-base">회차별 스토리보드 & 복선 검수</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <strong class="text-red-600 dark:text-red-400">'확인 필요'</strong> 체크 시 항목 전체가 붉게 강조되며 에디터 상단 헤더에도 즉시 연동됩니다.
+              </p>
+            </div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 text-xs font-semibold text-red-700 dark:text-red-300 cursor-pointer select-none">
+                <input id="filterNeedsCheckOnly" type="checkbox" onchange="renderStoryboard()" class="rounded text-red-600 focus:ring-red-500" />
+                <span>확인 필요 항목만 보기</span>
+              </label>
+              <button onclick="openNewStoryboardModal()" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>스토리 항목 추가</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="storyboardChaptersContainer" class="grid grid-cols-1 md:grid-cols-3 gap-5"></div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 4: 원고 버전 및 내보내기 -->
+        <!-- ================================================================= -->
+        <section id="tab-versions" class="tab-content hidden p-4 lg:p-7 space-y-5 max-w-5xl mx-auto">
+          <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-base">원고 버전 스냅샷 및 일괄 내보내기</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">회차별 백업 이력을 비교·복원하고 TXT, DOCX, PDF 형식으로 출력합니다.</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="showToast('전체 원고를 TXT 파일로 변환했습니다.')" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">TXT 내보내기</button>
+                <button onclick="showToast('출판사 제출용 DOCX 원고 패키지를 생성했습니다.')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">DOCX / PDF 내보내기</button>
+              </div>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <span class="font-bold text-indigo-600 dark:text-indigo-400">[수동 스냅샷] 4화. 시계탑의 비밀 서고</span>
+                  <p class="text-slate-500 dark:text-slate-400 mt-1">반지 공명 장면 대사 수정 및 호흡 조절 · 방금 전</p>
+                </div>
+                <button onclick="showToast('선택한 버전의 원고 내용으로 복원 스냅샷을 생성했습니다.')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold hover:border-indigo-500">이 버전 복원</button>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <span class="font-bold">[자동 백업] 3화. 황실 도서관의 비밀 계약</span>
+                  <p class="text-slate-500 dark:text-slate-400 mt-1">퇴고 완료 스냅샷 · 어제</p>
+                </div>
+                <button onclick="showToast('선택한 버전의 원고 내용으로 복원 스냅샷을 생성했습니다.')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold hover:border-indigo-500">이 버전 복원</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 5: 집필 일정 달력 & 휴식일 관리 -->
+        <!-- ================================================================= -->
+        <section id="tab-calendar" class="tab-content hidden p-4 lg:p-7 space-y-5 max-w-7xl mx-auto">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-8 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="calendar-days" class="w-4 h-4 text-indigo-600"></i>
+                    2026년 11월 집필 & 휴식일 캘린더
+                  </h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">날짜를 클릭하면 휴식일 등록/해제가 즉시 반영되어 하루 목표 글자 수가 재계산됩니다.</p>
+                </div>
+                <div class="flex items-center gap-2 text-[11px]">
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-semibold">집필일</span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 font-semibold">휴식일</span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-semibold">예외 집필일</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 pb-2">
+                <div class="text-red-500">일 (정기휴무)</div>
+                <div>월</div>
+                <div>화</div>
+                <div>수</div>
+                <div>목</div>
+                <div>금</div>
+                <div class="text-indigo-500">토</div>
+              </div>
+
+              <div id="calendarDaysGrid" class="grid grid-cols-7 gap-1.5"></div>
+            </div>
+
+            <div class="lg:col-span-4 space-y-4">
+              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-3">
+                <h4 class="font-bold text-sm">휴식일 반영 일일 목표 산출</h4>
+                <div class="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 space-y-1.5 text-xs">
+                  <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">남은 목표 글자 수</span>
+                    <span class="font-bold">65,000자</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">달력상 남은 기간</span>
+                    <span class="font-bold">30일</span>
+                  </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-500 dark:text-slate-400">등록된 휴식일 제외</span>
+                    <span id="calRestCountText" class="font-bold text-sky-600 dark:text-sky-400">- 6일</span>
+                  </div>
+                  <div class="pt-2 border-t border-indigo-200/60 dark:border-indigo-800/60 flex justify-between items-baseline">
+                    <span class="font-bold text-indigo-700 dark:text-indigo-300">하루 권장 목표량</span>
+                    <span id="calDailyTargetText" class="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">2,709자</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-3">
+                <h4 class="font-bold text-sm">등록된 휴식 규칙 및 예외</h4>
+                <div id="restRuleSummaryList" class="space-y-2 text-xs"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 6: 일별·작품별 집필 통계 -->
+        <!-- ================================================================= -->
+        <section id="tab-stats" class="tab-content hidden p-4 lg:p-7 space-y-5 max-w-6xl mx-auto">
+          <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-4">
+            <h3 class="font-bold text-base">일별 집필 활동 로그 (추가 · 삭제 · 순증가)</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400">
+                    <th class="py-2.5">날짜</th>
+                    <th class="py-2.5">작품명</th>
+                    <th class="py-2.5 text-right">추가 글자</th>
+                    <th class="py-2.5 text-right">삭제 글자</th>
+                    <th class="py-2.5 text-right">순증가</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tr>
+                    <td class="py-3 font-semibold">2026-11-26</td>
+                    <td class="py-3">회귀자의 마탑 경영기</td>
+                    <td class="py-3 text-right text-emerald-600 font-semibold">+2,650자</td>
+                    <td class="py-3 text-right text-rose-500">-240자</td>
+                    <td class="py-3 text-right font-bold">2,410자</td>
+                  </tr>
+                  <tr>
+                    <td class="py-3 font-semibold">2026-11-25</td>
+                    <td class="py-3">회귀자의 마탑 경영기</td>
+                    <td class="py-3 text-right text-emerald-600 font-semibold">+3,420자</td>
+                    <td class="py-3 text-right text-rose-500">-310자</td>
+                    <td class="py-3 text-right font-bold">3,110자</td>
+                  </tr>
+                  <tr>
+                    <td class="py-3 font-semibold">2026-11-24</td>
+                    <td class="py-3">별빛 아래 도서관</td>
+                    <td class="py-3 text-right text-emerald-600 font-semibold">+2,900자</td>
+                    <td class="py-3 text-right text-rose-500">-120자</td>
+                    <td class="py-3 text-right font-bold">2,780자</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 7: 캐릭터 시트 (수정사항 #2, #3, #4: 접이식 캐릭터 사이드바 + 속성 편집/템플릿 공용 저장) -->
+        <!-- ================================================================= -->
+        <section id="tab-characters" class="tab-content hidden h-[calc(100vh-3.5rem)] flex overflow-hidden">
+
+          <!-- 수정사항 #2 & #4: 좌측 캐릭터 사이드바 (접기/펼치기 지원) -->
+          <aside id="characterListSidebar" class="w-64 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col shrink-0 transition-all duration-200 overflow-hidden">
+            <div class="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-850/70 shrink-0">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <i data-lucide="users" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                <span class="font-bold text-xs truncate">등장인물 목록</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="addNewCharacter()" class="p-1 rounded-md bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100" title="새 캐릭터 추가">
+                  <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="toggleCharacterSidebar(false)" class="p-1 rounded-md text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800" title="캐릭터 사이드바 접기">
+                  <i data-lucide="panel-left-close" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- 캐릭터 검색 -->
+            <div class="p-2.5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <div class="relative">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"></i>
+                <input id="characterSearchInput" type="text" oninput="renderCharacterSidebar()" placeholder="이름, 역할, 소속 검색..." class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 text-[11px] focus:outline-none focus:border-indigo-400" />
+              </div>
+            </div>
+
+            <!-- 캐릭터 목록 리스트 -->
+            <div id="characterSidebarList" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+              <!-- JS로 캐릭터 목록 렌더링 -->
+            </div>
+
+            <div class="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/60 text-[11px] text-slate-500 flex items-center justify-between shrink-0">
+              <span id="charSidebarNovelLabel" class="truncate font-medium">회귀자의 마탑 경영기</span>
+              <button onclick="addNewCharacter()" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline shrink-0">+ 추가</button>
+            </div>
+          </aside>
+
+          <!-- 우측 메인: 캐릭터 상세 시트 & 속성(템플릿) 양식 편집 하위 탭 -->
+          <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F8FAFC] dark:bg-slate-950">
+            <!-- 상단 하위 탭 스위처 -->
+            <div class="px-4 lg:px-6 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div class="flex items-center gap-2">
+                <!-- 캐릭터 사이드바 펼치기 버튼 (접혀 있을 때 노출) -->
+                <button id="openCharacterSidebarBtn" onclick="toggleCharacterSidebar(true)" class="hidden px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-xs font-semibold items-center gap-1.5 transition-colors">
+                  <i data-lucide="panel-left-open" class="w-3.5 h-3.5 text-indigo-600"></i>
+                  <span>인물 목록</span>
+                </button>
+
+                <!-- 하위 탭 버튼 2종 -->
+                <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-850 border border-slate-200/60 dark:border-slate-800">
+                  <button id="charSubTabBtn-detail" onclick="switchCharacterSubTab('detail')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs">
+                    캐릭터 상세 시트
+                  </button>
+                  <button id="charSubTabBtn-template" onclick="switchCharacterSubTab('template')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1.5">
+                    <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+                    <span>캐릭터 속성 편집 & 공용 양식</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 현재 적용 중인 시트 양식 배지 -->
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-slate-400 hidden sm:inline">적용 양식:</span>
+                <span id="activeCharTemplateBadge" class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-bold border border-indigo-200/60 dark:border-indigo-800/60">
+                  판타지 마법사 표준 시트
+                </span>
+              </div>
+            </div>
+
+            <!-- 하위 탭 1: 캐릭터 상세 시트 -->
+            <div id="charSubView-detail" class="flex-1 overflow-y-auto p-4 lg:p-7">
+              <div id="characterDetailContainer" class="max-w-4xl mx-auto space-y-5">
+                <!-- JS로 선택된 캐릭터 상세 카드 렌더링 -->
+              </div>
+            </div>
+
+            <!-- 하위 탭 2: 수정사항 #3 — 캐릭터 속성 편집 & 다른 소설 재사용 가능한 양식 저장/불러오기 -->
+            <div id="charSubView-template" class="hidden flex-1 overflow-y-auto p-4 lg:p-7">
+              <div class="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                <!-- 좌측 7컬럼: 현재 작품의 시트 속성(커스텀 필드) 편집기 -->
+                <div class="lg:col-span-7 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-4">
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <h3 class="font-bold text-base">시트 속성(커스텀 항목) 구성 편집</h3>
+                      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">기본 정보(이름, 나이, 역할) 아래에 표시될 세부 항목을 자유롭게 설계합니다.</p>
+                    </div>
+                  </div>
+
+                  <!-- 새 속성 추가 입력 폼 -->
+                  <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 flex flex-wrap sm:flex-nowrap gap-2">
+                    <input id="newAttrNameInput" type="text" placeholder="새 속성명 (예: 마나 서클, 주무기, MBTI)" class="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-indigo-500" />
+                    <select id="newAttrTypeSelect" class="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+                      <option value="TEXT">텍스트형</option>
+                      <option value="NUMBER">숫자형</option>
+                      <option value="SELECT">등급/선택형</option>
+                    </select>
+                    <button onclick="addAttributeToCurrentSchema()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0">
+                      + 속성 추가
+                    </button>
+                  </div>
+
+                  <!-- 현재 속성 목록 리스트 (순서 변경 및 삭제 가능) -->
+                  <div id="currentSchemaFieldsList" class="space-y-2">
+                    <!-- JS로 현재 작품의 캐릭터 속성 리스트 렌더링 -->
+                  </div>
+
+                  <!-- 글로벌 공용 시트 양식으로 저장하기 -->
+                  <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                      이 속성 구성을 공용 시트 양식(템플릿)으로 저장 (타 작품에서도 사용 가능)
+                    </label>
+                    <div class="flex gap-2">
+                      <input id="saveTemplateNameInput" type="text" placeholder="예: 현대 로맨스 인물 시트, 무협 문파 인물 양식" class="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-indigo-500" />
+                      <button onclick="saveCurrentSchemaAsGlobalTemplate()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs">
+                        <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                        <span>공용 양식 저장</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 우측 5컬럼: 저장된 공용 시트 양식 보관함 (다른 소설에도 즉시 적용) -->
+                <div class="lg:col-span-5 p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-4">
+                  <div>
+                    <h4 class="font-bold text-sm flex items-center gap-1.5">
+                      <i data-lucide="library" class="w-4 h-4 text-indigo-600"></i>
+                      저장된 공용 시트 양식 보관함
+                    </h4>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      다른 소설에서 만든 양식을 불러와 현재 작품(<strong id="templateTargetNovelName" class="text-indigo-600 dark:text-indigo-400">회귀자의 마탑 경영기</strong>)의 모든 캐릭터에 즉시 적용할 수 있습니다.
+                    </p>
+                  </div>
+
+                  <div id="savedGlobalTemplatesList" class="space-y-3">
+                    <!-- JS로 저장된 공용 시트 양식 카드 렌더링 -->
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 8: 세계관 시트 -->
+        <!-- ================================================================= -->
+        <section id="tab-worldbuilding" class="tab-content hidden p-4 lg:p-7 space-y-5 max-w-6xl mx-auto">
+          <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-4">
+            <h3 class="font-bold text-base">세계관 설정 및 상호 관계</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-400">도시 및 장소</span>
+                <h4 class="font-bold text-sm mt-2">왕립 아카데미 중앙 시계탑</h4>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">1세대 탑주가 건립한 고대 유적. 자정 무렵 반지의 마력과 공명하여 지하 비밀 서고의 봉인을 해제한다.</p>
+              </div>
+              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400">마법 체계</span>
+                <h4 class="font-bold text-sm mt-2">시간 역행과 인과율 반동</h4>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">9서클 시공간 마법 사용 시 시전자의 기억 일부가 매개체에 봉인되며, 회차 진행에 따라 순차적으로 해금된다.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 9: 메일 정리함 (수정사항 #5, #6, #7: 출판사·메일·파일 양식 업로드, 작품별 필터, 계약 출판사 표기 및 필터) -->
+        <!-- ================================================================= -->
+        <section id="tab-pub-mail" class="tab-content hidden p-4 lg:p-7 space-y-5 max-w-7xl mx-auto">
+
+          <!-- 상단 요약 & 필터 바 -->
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-base flex items-center gap-2">
+                  <i data-lucide="inbox" class="w-4 h-4 text-indigo-600"></i>
+                  출판사 메일 & 투고 양식 파일 정리함
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  출판사별 담당 이메일과 제출용 양식 파일(.docx, .hwp, .xlsx, .pdf)을 작품별로 정리하고 계약 완료 출판사를 구분해 관리합니다.
+                </p>
+              </div>
+              <button onclick="openNewMailRecordModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs shrink-0">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>출판사·양식 등록</span>
+              </button>
+            </div>
+
+            <!-- 수정사항 #6 & #7: 작품별 필터 + 계약 여부 필터링 바 -->
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <!-- 작품별 필터 탭 -->
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[11px] font-bold text-slate-400 mr-1">작품별 보기:</span>
+                <button onclick="setMailNovelFilter('ALL')" data-mail-novel="ALL" class="mail-novel-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition-colors">
+                  전체 작품
+                </button>
+                <button onclick="setMailNovelFilter('novel1')" data-mail-novel="novel1" class="mail-novel-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 transition-colors">
+                  회귀자의 마탑 경영기
+                </button>
+                <button onclick="setMailNovelFilter('novel2')" data-mail-novel="novel2" class="mail-novel-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 transition-colors">
+                  별빛 아래 도서관
+                </button>
+                <button onclick="setMailNovelFilter('novel3')" data-mail-novel="novel3" class="mail-novel-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 transition-colors">
+                  심연의 연대기
+                </button>
+              </div>
+
+              <!-- 계약 상태 필터 & 검색 -->
+              <div class="flex items-center gap-2 flex-wrap">
+                <select id="mailContractFilter" onchange="renderMailArchive()" class="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-xs font-semibold focus:outline-none">
+                  <option value="ALL">전체 출판사</option>
+                  <option value="CONTRACTED">✓ 계약한 출판사만 보기</option>
+                  <option value="UNCONTRACTED">투고·협의 중 출판사</option>
+                </select>
+                <div class="relative">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"></i>
+                  <input id="mailSearchInput" type="text" oninput="renderMailArchive()" placeholder="출판사명, 메일, 파일명 검색..." class="pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-indigo-400" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 메일 정리함 카드 그리드 -->
+          <div id="mailArchiveGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <!-- JS로 출판사별 메일/첨부양식 카드 렌더링 -->
+          </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VIEW 10: 출판사 - 정산 및 수익 관리 -->
+        <!-- ================================================================= -->
+        <section id="tab-pub-settlement" class="tab-content hidden p-4 lg:p-7 space-y-5 max-w-6xl mx-auto">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <span class="text-xs text-slate-400">2026년 누적 실수령액</span>
+              <p class="text-2xl font-bold mt-1 text-indigo-600 dark:text-indigo-400">28,450,000원</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <span class="text-xs text-slate-400">이번 달 정산 예정액</span>
+              <p class="text-2xl font-bold mt-1">3,046,500원</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+              <span class="text-xs text-slate-400">계약 인세 배분율</span>
+              <p class="text-2xl font-bold mt-1">70% <span class="text-xs font-normal text-slate-400">(원천징수 3.3% 별도)</span></p>
+            </div>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-base">출판사·작품별 월간 정산 내역</h3>
+              <button onclick="showToast('정산 내역 엑셀(CSV) 파일을 다운로드했습니다.')" class="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">엑셀 다운로드</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400">
+                    <th class="py-2.5">정산 월</th>
+                    <th class="py-2.5">출판사</th>
+                    <th class="py-2.5">작품명</th>
+                    <th class="py-2.5 text-right">총매출</th>
+                    <th class="py-2.5 text-right">공제액</th>
+                    <th class="py-2.5 text-right">실수령액</th>
+                    <th class="py-2.5 text-right">지급 상태</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tr>
+                    <td class="py-3 font-semibold">2026-11</td>
+                    <td class="py-3 font-semibold text-emerald-600 dark:text-emerald-400">한빛판타지 (계약)</td>
+                    <td class="py-3">회귀자의 마탑 경영기</td>
+                    <td class="py-3 text-right">4,500,000원</td>
+                    <td class="py-3 text-right text-slate-400">1,453,500원</td>
+                    <td class="py-3 text-right font-bold text-indigo-600 dark:text-indigo-400">3,046,500원</td>
+                    <td class="py-3 text-right"><span class="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 font-semibold">지급 완료</span></td>
+                  </tr>
+                  <tr>
+                    <td class="py-3 font-semibold">2026-10</td>
+                    <td class="py-3 font-semibold text-emerald-600 dark:text-emerald-400">문학의숲 (계약)</td>
+                    <td class="py-3">별빛 아래 도서관</td>
+                    <td class="py-3 text-right">3,800,000원</td>
+                    <td class="py-3 text-right text-slate-400">1,227,400원</td>
+                    <td class="py-3 text-right font-bold">2,572,600원</td>
+                    <td class="py-3 text-right"><span class="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 font-semibold">지급 완료</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 모달 1: 새 스토리보드 항목 추가 -->
+  <!-- ======================================================================= -->
+  <div id="newStoryboardModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">새 스토리보드 항목 추가</h3>
+        <button onclick="closeNewStoryboardModal()" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold mb-1">소속 챕터</label>
+          <select id="newSbChapter" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+            <option value="1">1챕터: 회귀와 입학</option>
+            <option value="2">2챕터: 단서의 추적</option>
+            <option value="3">3챕터: 시계탑의 진실</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-semibold mb-1">항목 유형</label>
+            <select id="newSbType" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+              <option value="복선">복선</option>
+              <option value="회수">회수</option>
+              <option value="사건">사건</option>
+              <option value="인물 변화">인물 변화</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">연결 회차 번호</label>
+            <input id="newSbLinkedCh" type="number" value="4" min="1" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">항목 제목</label>
+          <input id="newSbTitle" type="text" placeholder="예: 2황자의 수상한 행적 암시" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800" />
+        </div>
+        <div>
+          <label class="block font-semibold mb-1">상세 설정 메모</label>
+          <textarea id="newSbContent" rows="3" placeholder="사건 전개 및 복선 회수 조건을 입력하세요." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800"></textarea>
+        </div>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 font-semibold cursor-pointer">
+          <input id="newSbNeedsCheck" type="checkbox" class="rounded text-red-600" />
+          <span>확인 필요 상태로 등록 (붉은색 강조 표시)</span>
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeNewStoryboardModal()" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">취소</button>
+        <button onclick="createStoryboardItem()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">저장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- 모달 2: 수정사항 #5, #6, #7 — 메일 정리함 새 출판사 및 파일 양식 등록 -->
+  <!-- ======================================================================= -->
+  <div id="newMailRecordModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">출판사 메일 & 양식 파일 등록</h3>
+        <button onclick="closeNewMailRecordModal()" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold mb-1">출판사 이름 *</label>
+            <input id="mailPubNameInput" type="text" placeholder="예: 북팔코믹스 / 문피아직계약" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">연결 작품 *</label>
+            <select id="mailNovelSelect" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800">
+              <option value="novel1">회귀자의 마탑 경영기</option>
+              <option value="novel2">별빛 아래 도서관</option>
+              <option value="novel3">심연의 연대기</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold mb-1">담당자 / 투고 메일 주소 *</label>
+          <input id="mailEmailInput" type="email" placeholder="예: submission@publisher.co.kr" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800" />
+        </div>
+
+        <!-- 파일 업로드 영역 -->
+        <div>
+          <label class="block font-semibold mb-1">출판사 양식 파일 업로드 (.docx, .hwp, .xlsx, .pdf)</label>
+          <label class="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-850/60 hover:border-indigo-500 cursor-pointer transition-colors">
+            <i data-lucide="upload-cloud" class="w-6 h-6 text-indigo-500 mb-1"></i>
+            <span id="uploadedFilePreviewText" class="font-semibold text-slate-700 dark:text-slate-200">클릭하여 양식 파일을 선택하세요</span>
+            <span class="text-[11px] text-slate-400 mt-0.5">시놉시스 양식, 투고 신청서, 정산서 양식 등 첨부 가능</span>
+            <input id="mailFileUploadInput" type="file" class="hidden" onchange="handleMailFileSelected(this)" />
+          </label>
+        </div>
+
+        <div>
+          <label class="block font-semibold mb-1">메모 / 특이사항</label>
+          <input id="mailMemoInput" type="text" placeholder="예: 1~15화 원고 필수 첨부, 회신 평균 2주 소요" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800" />
+        </div>
+
+        <label class="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-bold cursor-pointer">
+          <input id="mailIsContractedCheck" type="checkbox" class="rounded text-emerald-600" />
+          <span>계약 완료 출판사로 표기 (계약 출판사 필터에 포함)</span>
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeNewMailRecordModal()" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">취소</button>
+        <button onclick="saveNewMailRecord()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">정리함에 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- ======================================================================= -->
+  <!-- JavaScript 상태 관리 및 인터랙션 로직 -->
+  <!-- ======================================================================= -->
+  <script>
+    // 0. 작품 메타데이터
+    const novelsMeta = {
+      novel1: { id: 'novel1', title: '회귀자의 마탑 경영기', progress: 68.5, statusText: '계약·연재중' },
+      novel2: { id: 'novel2', title: '별빛 아래 도서관', progress: 42.5, statusText: '계약·비축중' },
+      novel3: { id: 'novel3', title: '심연의 연대기', progress: 10.1, statusText: '투고 검토중' }
+    };
+    let currentNovelId = 'novel1';
+
+    // 1. 에디터 회차 목록 데이터 (회차순 정렬)
+    let chaptersData = [
+      {
+        chapterNo: 1,
+        title: '1화. 낡은 반지의 비밀',
+        status: '연재 완료',
+        updatedAt: '11/10',
+        paragraphs: [
+          '경매장 구석, 먼지 쌓인 유리 진열장 안에서 그 은빛 반지는 아무런 마력도 내뿜지 않은 채 잠들어 있었다.',
+          '“금화 세 닢이면 충분하겠군.”',
+          '아드리안은 전생의 기억 속에서 대마탑을 붕괴시켰던 열쇠의 형상을 똑똑히 기억하고 있었다.'
+        ]
+      },
+      {
+        chapterNo: 2,
+        title: '2화. 반지의 문양에 대한 단서',
+        status: '연재 완료',
+        updatedAt: '11/14',
+        paragraphs: [
+          '기숙사 촛불 아래에서 확대경을 들이대자, 반지 안쪽에 새겨진 미세한 고대 룬 문자가 모습을 드러냈다.',
+          '1세대 탑주가 남긴 봉인 서고의 좌표였다. 다만 연대 표기가 제국력 기준으로 백 년가량 어긋나 있었다.'
+        ]
+      },
+      {
+        chapterNo: 3,
+        title: '3화. 황실 도서관의 비밀 계약',
+        status: '퇴고 중',
+        updatedAt: '어제',
+        paragraphs: [
+          '“제국 아카데미의 수석 입학생이 왜 금서 구역 출입증을 원하지?”',
+          '엘레나 황녀는 찻잔을 내려놓으며 날카로운 시선으로 아드리안을 응시했다. 거래는 그날 밤 자정에 성립되었다.'
+        ]
+      },
+      {
+        chapterNo: 4,
+        title: '4화. 시계탑의 비밀 서고',
+        status: '집필 중',
+        updatedAt: '방금 전',
+        paragraphs: [
+          '시계탑의 거대한 톱니바퀴가 삐걱거리며 자정을 알렸다. 아드리안은 낡은 은빛 반지를 엄지손가락으로 매만지며 먼지 쌓인 오크나무 문을 밀어 열었다.',
+          '“분명 이 안쪽 어딘가에 1세대 탑주가 남긴 봉인 기록이 있을 텐데.”',
+          '달빛이 스테인드글라스를 통과해 바닥에 푸른 문양을 그려냈다. 순간, 아드리안의 손가락에 끼워진 반지가 희미한 열기를 내뿜으며 공명하기 시작했다. 1화에서 경매장 구석에서 헐값에 사들였던 바로 그 반지였다.',
+          '서고의 가장 깊숙한 책장 뒤편에서 묵직한 돌문이 스르르 열렸다. 어둠 속에서 드러난 제단 위에는 반지의 문양과 정확히 일치하는 홈이 파여 있었다.',
+          '“역시 우연이 아니었어. 회귀하기 전, 대륙을 멸망시켰던 균열의 열쇠가 바로 여기 잠들어 있었던 거야.”'
+        ]
+      },
+      {
+        chapterNo: 5,
+        title: '5화. 봉인 해제와 첫 번째 시련',
+        status: '초고 대기',
+        updatedAt: '예정',
+        paragraphs: [
+          '제단 위의 홈에 은빛 반지를 끼워 넣자, 서고 전체를 감싸고 있던 고대 결계가 푸른빛을 뿜으며 기동하기 시작했다.'
+        ]
+      }
+    ];
+    let activeChapterNo = 4;
+
+    // 2. 스토리보드 데이터
+    let storyboardItems = [
+      {
+        id: 101,
+        chapterId: 1,
+        type: '복선',
+        title: '낡은 은빛 반지의 비밀 암시',
+        content: '경매장에서 헐값에 입수한 반지가 특정 마력 파장에만 미세하게 발열함.',
+        linkedChapters: [1],
+        status: '설정 완료',
+        needsCheck: false
+      },
+      {
+        id: 102,
+        chapterId: 2,
+        type: '복선',
+        title: '반지 안쪽 고대 문양과 1세대 탑주 기록 불일치',
+        content: '2화에서 해독한 문양 연대와 4화 시계탑 제단의 연대가 100년 차이 남. 설정 오류 재확인 필수!',
+        linkedChapters: [2, 4],
+        status: '진행 중',
+        needsCheck: true
+      },
+      {
+        id: 103,
+        chapterId: 2,
+        type: '인물 변화',
+        title: '엘레나 황녀와의 첫 공조 계약',
+        content: '서로의 비밀을 묵인하는 조건으로 황실 도서관 열람권을 확보함.',
+        linkedChapters: [3],
+        status: '완료',
+        needsCheck: false
+      },
+      {
+        id: 104,
+        chapterId: 3,
+        type: '회수',
+        title: '시계탑 비밀 서고 제단과 반지 공명',
+        content: '4화에서 반지가 열쇠 역할을 하며 지하 봉인 서고가 개방됨. 대사 톤 점검 필요.',
+        linkedChapters: [4, 5],
+        status: '집필 중',
+        needsCheck: true
+      }
+    ];
+
+    // 3. 캐릭터 데이터 & 공용 시트 양식(템플릿) 데이터 (수정사항 #2, #3)
+    let globalCharacterTemplates = [
+      {
+        id: 'tpl_fantasy',
+        name: '판타지 마법사 표준 시트',
+        description: '소속, 마나 서클, 주속성, 핵심 아티팩트 중심의 판타지용 시트 양식',
+        fields: [
+          { key: 'affiliation', label: '소속 / 직위', type: 'TEXT' },
+          { key: 'circle', label: '마나 서클 / 등급', type: 'SELECT' },
+          { key: 'element', label: '주력 마법 속성', type: 'TEXT' },
+          { key: 'artifact', label: '핵심 아티팩트', type: 'TEXT' }
+        ]
+      },
+      {
+        id: 'tpl_romance',
+        name: '현대·로맨스 인물 관계 시트',
+        description: '직업, 성격 키워드(MBTI), 주인공과의 관계, 비밀 서사 중심 양식',
+        fields: [
+          { key: 'job', label: '직업 / 배경', type: 'TEXT' },
+          { key: 'mbti', label: '성격 키워드 / MBTI', type: 'TEXT' },
+          { key: 'relation', label: '주인공과의 관계도', type: 'SELECT' },
+          { key: 'secret', label: '숨겨진 비밀 / 목표', type: 'TEXT' }
+        ]
+      },
+      {
+        id: 'tpl_murim',
+        name: '정통 무협 문파 인물 양식',
+        description: '소속 문파, 무공 경지, 병기, 강호 별호 중심 양식',
+        fields: [
+          { key: 'sect', label: '소속 문파 / 세력', type: 'TEXT' },
+          { key: 'realm', label: '무공 경지', type: 'SELECT' },
+          { key: 'weapon', label: '주병기 / 무공명', type: 'TEXT' },
+          { key: 'title', label: '강호 별호', type: 'TEXT' }
+        ]
+      }
+    ];
+
+    // 작품별 현재 적용 중인 캐릭터 시트 양식(필드 정의)
+    let novelCharacterSchemas = {
+      novel1: {
+        templateId: 'tpl_fantasy',
+        templateName: '판타지 마법사 표준 시트',
+        fields: JSON.parse(JSON.stringify(globalCharacterTemplates[0].fields))
+      },
+      novel2: {
+        templateId: 'tpl_romance',
+        templateName: '현대·로맨스 인물 관계 시트',
+        fields: JSON.parse(JSON.stringify(globalCharacterTemplates[1].fields))
+      },
+      novel3: {
+        templateId: 'tpl_fantasy',
+        templateName: '판타지 마법사 표준 시트',
+        fields: JSON.parse(JSON.stringify(globalCharacterTemplates[0].fields))
+      }
+    };
+
+    // 작품별 캐릭터 목록 데이터
+    let charactersByNovel = {
+      novel1: [
+        {
+          id: 'c1',
+          name: '아드리안 폰 크로노스',
+          role: '주인공',
+          age: '19세 (전생 48세)',
+          appearance: '은발에 짙은 남색 눈동자, 오른쪽 엄지에 낡은 은빛 반지 착용',
+          personality: '냉철하고 계산적이지만 자신이 아끼는 제자와 동료에게는 헌신적',
+          values: {
+            affiliation: '제국 아카데미 마법학부 1학년',
+            circle: '현재 4서클 (전생 9서클 대마법사)',
+            element: '시공간 마법 · 고대 룬 해독',
+            artifact: '시간의 은빛 반지'
+          }
+        },
+        {
+          id: 'c2',
+          name: '엘레나 폰 아르카디아',
+          role: '조력자 · 황녀',
+          age: '19세',
+          appearance: '금발의 웨이브 헤어, 황실 문양이 수놓아진 제복',
+          personality: '자존심이 강하고 명민하며 정치적 감각이 뛰어남',
+          values: {
+            affiliation: '아르카디아 제국 제3황녀',
+            circle: '5서클 정령술사',
+            element: '빛 · 계약 정령술',
+            artifact: '황실 금서고 열쇠'
+          }
+        },
+        {
+          id: 'c3',
+          name: '카시안 벨몬트',
+          role: '라이벌 · 기사학부',
+          age: '20세',
+          appearance: '흑발에 날카로운 인상, 왼뺨의 옅은 검상',
+          personality: '원리원칙주의자이나 실력을 인정한 상대에게는 예우를 갖춤',
+          values: {
+            affiliation: '아카데미 기사학부 차석',
+            circle: '오러 익스퍼트 중급',
+            element: '폭염 검술',
+            artifact: '벨몬트 가문 명검'
+          }
+        }
+      ],
+      novel2: [
+        {
+          id: 'c201',
+          name: '서윤슬',
+          role: '주인공 · 사서',
+          age: '26세',
+          appearance: '단정한 단발머리에 안경, 은은한 잉크 향이 나는 카디건',
+          personality: '차분하고 관찰력이 뛰어나며 오래된 책의 목소리를 듣는 능력이 있음',
+          values: {
+            job: '밤에만 열리는 별빛 도서관 수석 사서',
+            mbti: 'INFJ · 신중하고 다정함',
+            relation: '도서관의 비밀을 함께 지키는 파트너',
+            secret: '10년 전 실종된 초대 관장의 손녀'
+          }
+        }
+      ],
+      novel3: [
+        {
+          id: 'c301',
+          name: '카엘',
+          role: '주인공 · 심연 탐색자',
+          age: '24세',
+          appearance: '검은 망토와 푸른 마석 랜턴을 지닌 탐색자',
+          personality: '과묵하고 생존 본능이 강함',
+          values: {
+            affiliation: '제7심연 탐사대',
+            circle: '심연 적응 3단계',
+            element: '그림자 잠행',
+            artifact: '심연의 나침반'
+          }
+        }
+      ]
+    };
+    let activeCharacterId = 'c1';
+
+    // 4. 메일 정리함 데이터 (수정사항 #5, #6, #7: 출판사명, 메일, 업로드 파일 양식, 연결 작품, 계약 여부)
+    let mailArchiveItems = [
+      {
+        id: 'm1',
+        publisherName: '한빛판타지 편집부',
+        email: 'fantasy_submit@hanbitbooks.co.kr',
+        novelId: 'novel1',
+        isContracted: true,
+        fileName: '한빛판타지_독점연재_투고및시놉시스양식_v2.docx',
+        fileSize: '428 KB',
+        fileExt: 'DOCX',
+        memo: '카카오페이지 기다무 독점 계약 체결 완료. 매월 25일 정산서 수신 메일 동일.',
+        updatedAt: '2026-11-18'
+      },
+      {
+        id: 'm2',
+        publisherName: '문학의숲 로맨스팀',
+        email: 'romance_editor@forestlit.kr',
+        novelId: 'novel2',
+        isContracted: true,
+        fileName: '문학의숲_작품기획서_및_인물표양식.hwp',
+        fileSize: '612 KB',
+        fileExt: 'HWP',
+        memo: '네이버 시리즈 매열무 선공개 계약 완료. 15화 비축분 전달 완료.',
+        updatedAt: '2026-11-12'
+      },
+      {
+        id: 'm3',
+        publisherName: '은하수미디어 기획1팀',
+        email: 'submit@galaxymedia.co.kr',
+        novelId: 'novel3',
+        isContracted: false,
+        fileName: '은하수미디어_신작투고_표준양식_2026.xlsx',
+        fileSize: '195 KB',
+        fileExt: 'XLSX',
+        memo: '신작 [심연의 연대기] 1~10화 원고 및 시놉시스 투고 완료 (검토 회신 대기중).',
+        updatedAt: '2026-11-24'
+      },
+      {
+        id: 'm4',
+        publisherName: '아르카나 스튜디오',
+        email: 'novel_team@arcanastudio.io',
+        novelId: 'novel1',
+        isContracted: false,
+        fileName: '아르카나_웹툰화_원작제안서_양식.pdf',
+        fileSize: '1.2 MB',
+        fileExt: 'PDF',
+        memo: '노블코믹스(웹툰화) 2차 판권 검토용 양식 수령 및 보관.',
+        updatedAt: '2026-11-20'
+      }
+    ];
+    let currentMailNovelFilter = 'ALL';
+    let pendingUploadFile = null;
+
+    // 5. 플랫폼별 모바일 미리보기 프리셋
+    let platformPresets = [
+      { id: 'kakaopage', platformName: '카카오페이지', viewportWidthPx: 360, fontSizePx: 16, lineHeight: 1.75, paragraphGapPx: 18, indentSizePx: 16, themeMode: 'LIGHT' },
+      { id: 'naver_series', platformName: '네이버 시리즈', viewportWidthPx: 376, fontSizePx: 17, lineHeight: 1.85, paragraphGapPx: 22, indentSizePx: 0, themeMode: 'SEPIA' },
+      { id: 'munpia', platformName: '문피아', viewportWidthPx: 348, fontSizePx: 15, lineHeight: 1.65, paragraphGapPx: 12, indentSizePx: 15, themeMode: 'LIGHT' },
+      { id: 'novelpia', platformName: '노벨피아(야간)', viewportWidthPx: 360, fontSizePx: 16, lineHeight: 1.7, paragraphGapPx: 14, indentSizePx: 0, themeMode: 'DARK' }
+    ];
+    let activePresetId = 'kakaopage';
+    let currentPreviewTheme = 'LIGHT';
+    let isFocusMode = false;
+    let isMobilePreviewOpen = true;
+    let isStoryboardHeaderOpen = true;
+    let autoSaveTimer = null;
+
+    // 6. 달력 휴식일 상태
+    let customRestDates = new Set([27]);
+    let exceptionWorkDates = new Set();
+
+    // =========================================================================
+    // 초기화
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      renderCompactGrass();
+      renderChapterSidebarList();
+      loadChapterIntoEditor(activeChapterNo, false);
+      renderStoryboard();
+      renderEditorStoryboardHeader();
+      renderCalendar();
+      renderCharacterSidebar();
+      renderCharacterDetail();
+      renderCharacterTemplateEditor();
+      renderMailArchive();
+      renderPlatformPresetTabs();
+      selectPlatformPreset(activePresetId);
+      switchTab('dashboard');
+    });
+
+    // =========================================================================
+    // 메인 사이드바 접기/펼치기 (수정사항 #4)
+    // =========================================================================
+    function toggleMainSidebarCollapse() {
+      const sidebar = document.getElementById('sidebar');
+      const icon = document.getElementById('mainSidebarCollapseIcon');
+      sidebar.classList.toggle('slim-sidebar');
+      const isSlim = sidebar.classList.contains('slim-sidebar');
+      icon.setAttribute('data-lucide', isSlim ? 'panel-left-open' : 'panel-left-close');
+      lucide.createIcons();
+    }
+
+    function toggleNavGroup(groupId) {
+      const group = document.getElementById(groupId);
+      const icon = document.getElementById(`icon-${groupId}`);
+      if (!group) return;
+      group.classList.toggle('hidden');
+      if (icon) {
+        icon.style.transform = group.classList.contains('hidden') ? 'rotate(-90deg)' : 'rotate(0deg)';
+      }
+    }
+
+    // 작품 스위처 변경 시 캐릭터·메일·사이드바 연동
+    function switchNovel(novelId) {
+      currentNovelId = novelId;
+      const meta = novelsMeta[novelId];
+      if (meta) {
+        document.getElementById('novelProgressBar').style.width = `${meta.progress}%`;
+        document.getElementById('novelProgressText').textContent = `${meta.progress}%`;
+        document.getElementById('novelContractStatusTag').innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${meta.statusText}`;
+        document.getElementById('charSidebarNovelLabel').textContent = meta.title;
+        document.getElementById('templateTargetNovelName').textContent = meta.title;
+      }
+
+      // 해당 작품의 첫 번째 캐릭터 선택 및 시트/양식 갱신
+      const chars = charactersByNovel[currentNovelId] || [];
+      activeCharacterId = chars.length > 0 ? chars[0].id : null;
+      renderCharacterSidebar();
+      renderCharacterDetail();
+      renderCharacterTemplateEditor();
+
+      showToast(`[${meta.title}] 작품으로 전환했습니다.`);
+    }
+
+    // 탭 전환
+    const pageMeta = {
+      'dashboard': { parent: '홈', title: '대시보드 (통합 요약)' },
+      'editor': { parent: '작품 및 집필', title: '집필 에디터' },
+      'storyboard': { parent: '작품 및 집필', title: '회차별 스토리보드' },
+      'versions': { parent: '작품 및 집필', title: '원고 버전 및 내보내기' },
+      'calendar': { parent: '일정 및 통계', title: '집필 일정 달력 & 휴식일' },
+      'stats': { parent: '일정 및 통계', title: '일별·작품별 집필 통계' },
+      'characters': { parent: '설정 관리', title: '캐릭터 시트 & 양식' },
+      'worldbuilding': { parent: '설정 관리', title: '세계관 시트' },
+      'pub-mail': { parent: '출판사 관리', title: '메일 정리함 (출판사·양식 파일)' },
+      'pub-settlement': { parent: '출판사 관리', title: '정산 및 수익 관리' }
+    };
+
+    function switchTab(tabKey, filterCheckOnly = false) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabKey}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.sub-nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabKey) {
+          btn.classList.add('bg-indigo-600', 'text-white', 'shadow-xs');
+          btn.classList.remove('text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-100', 'dark:hover:bg-slate-800');
+        } else {
+          btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-xs');
+          btn.classList.add('text-slate-600', 'dark:text-slate-300', 'hover:bg-slate-100', 'dark:hover:bg-slate-800');
+        }
+      });
+
+      if (pageMeta[tabKey]) {
+        document.getElementById('breadcrumbParent').textContent = pageMeta[tabKey].parent;
+        document.getElementById('pageTitle').textContent = pageMeta[tabKey].title;
+      }
+
+      if (tabKey === 'storyboard' && filterCheckOnly) {
+        document.getElementById('filterNeedsCheckOnly').checked = true;
+        renderStoryboard();
+      }
+
+      toggleMobileSidebar(false);
+    }
+
+    function toggleMobileSidebar(open) {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function toggleDarkMode() {
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      const icon = document.getElementById('themeIcon');
+      icon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 수정사항 #1 & #4: 에디터 내 회차 사이드바 (회차순 정렬 & 접기/펼치기)
+    // =========================================================================
+    function toggleChapterSidebar(open) {
+      const sidebar = document.getElementById('editorChapterSidebar');
+      const openBtn = document.getElementById('openChapterSidebarBtn');
+      if (open) {
+        sidebar.classList.remove('hidden');
+        openBtn.classList.add('hidden');
+        openBtn.classList.remove('inline-flex');
+      } else {
+        sidebar.classList.add('hidden');
+        openBtn.classList.remove('hidden');
+        openBtn.classList.add('inline-flex');
+      }
+    }
+
+    function renderChapterSidebarList() {
+      const container = document.getElementById('chapterSidebarList');
+      const keyword = (document.getElementById('chapterSearchInput')?.value || '').trim().toLowerCase();
+      if (!container) return;
+
+      // 회차 번호 오름차순(1화, 2화, 3화...) 정렬 보장
+      const sorted = [...chaptersData].sort((a, b) => a.chapterNo - b.chapterNo);
+      document.getElementById('totalChapterCountLabel').textContent = `${sorted.length}화`;
+
+      const filtered = sorted.filter(ch =>
+        String(ch.chapterNo).includes(keyword) || ch.title.toLowerCase().includes(keyword)
+      );
+
+      container.innerHTML = filtered.map(ch => {
+        const isActive = ch.chapterNo === activeChapterNo;
+        const charCount = ch.paragraphs.join('').replace(/\s/g, '').length;
+        const hasSbAlert = storyboardItems.some(sb => sb.linkedChapters.includes(ch.chapterNo) && sb.needsCheck);
+
+        const statusColor = ch.status === '연재 완료'
+          ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60'
+          : ch.status === '집필 중'
+            ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60'
+            : 'text-slate-500 bg-slate-100 dark:bg-slate-800';
+
+        return `
+          <button onclick="loadChapterIntoEditor(${ch.chapterNo}, true)" class="w-full text-left p-2.5 rounded-xl border transition-all ${isActive
+            ? 'bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-700 shadow-2xs'
+            : 'bg-white dark:bg-slate-900 border-transparent hover:bg-slate-50 dark:hover:bg-slate-850 hover:border-slate-200 dark:hover:border-slate-800'}">
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <span class="text-[11px] font-extrabold ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-500'}">
+                제 ${ch.chapterNo} 화 ${hasSbAlert ? '⚠️' : ''}
+              </span>
+              <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded ${statusColor}">${ch.status}</span>
+            </div>
+            <p class="text-xs font-bold truncate ${isActive ? 'text-slate-900 dark:text-white' : 'text-slate-700 dark:text-slate-300'}">${ch.title}</p>
+            <div class="flex items-center justify-between mt-1.5 text-[10px] text-slate-400">
+              <span>공백제외 ${charCount.toLocaleString()}자</span>
+              <span>${ch.updatedAt}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function loadChapterIntoEditor(chapterNo, notify = false) {
+      // 전환 전 현재 에디터 본문 저장
+      saveCurrentEditorToChapterData();
+
+      activeChapterNo = chapterNo;
+      const ch = chaptersData.find(c => c.chapterNo === chapterNo) || chaptersData[0];
+      if (!ch) return;
+
+      document.getElementById('chapterTitleInput').value = ch.title;
+      document.getElementById('chapterStatusSelect').value = ch.status;
+      document.getElementById('sidebarCurrentChBadge').textContent = `${ch.chapterNo}화`;
+
+      const editorEl = document.getElementById('richEditorContainer');
+      editorEl.innerHTML = ch.paragraphs.map((text, idx) =>
+        `<p class="editor-paragraph ${idx === 0 ? 'active-paragraph' : ''}">${text}</p>`
+      ).join('');
+
+      renderChapterSidebarList();
+      renderEditorStoryboardHeader();
+      updateWordCounts();
+      applyPreviewStyles();
+
+      if (notify) showToast(`${ch.title} 원고를 불러왔습니다.`);
+    }
+
+    function saveCurrentEditorToChapterData() {
+      const ch = chaptersData.find(c => c.chapterNo === activeChapterNo);
+      if (!ch) return;
+      const titleInput = document.getElementById('chapterTitleInput');
+      const statusSelect = document.getElementById('chapterStatusSelect');
+      const pNodes = document.querySelectorAll('#richEditorContainer p');
+      if (titleInput) ch.title = titleInput.value;
+      if (statusSelect) ch.status = statusSelect.value;
+      if (pNodes.length > 0) {
+        ch.paragraphs = Array.from(pNodes).map(p => p.textContent);
+      }
+    }
+
+    function handleChapterTitleEdit() {
+      saveCurrentEditorToChapterData();
+      renderChapterSidebarList();
+      syncMobilePreviewContent();
+    }
+
+    function handleChapterStatusEdit() {
+      saveCurrentEditorToChapterData();
+      renderChapterSidebarList();
+      showToast('회차 진행 상태가 변경되었습니다.');
+    }
+
+    function addNewChapter() {
+      saveCurrentEditorToChapterData();
+      const maxNo = chaptersData.reduce((max, c) => Math.max(max, c.chapterNo), 0);
+      const nextNo = maxNo + 1;
+      chaptersData.push({
+        chapterNo: nextNo,
+        title: `${nextNo}화. 새로운 이야기`,
+        status: '집필 중',
+        updatedAt: '방금 전',
+        paragraphs: ['새로운 회차의 첫 문장을 시작해 보세요.']
+      });
+      loadChapterIntoEditor(nextNo, true);
+    }
+
+    function openChapterInEditor(chapterNo) {
+      switchTab('editor');
+      loadChapterIntoEditor(chapterNo, true);
+    }
+
+    // =========================================================================
+    // 수정사항 #2, #3, #4: 캐릭터 사이드바(접기/펼치기) + 속성 편집 & 공용 양식
+    // =========================================================================
+    function toggleCharacterSidebar(open) {
+      const sidebar = document.getElementById('characterListSidebar');
+      const openBtn = document.getElementById('openCharacterSidebarBtn');
+      if (open) {
+        sidebar.classList.remove('hidden');
+        openBtn.classList.add('hidden');
+        openBtn.classList.remove('inline-flex');
+      } else {
+        sidebar.classList.add('hidden');
+        openBtn.classList.remove('hidden');
+        openBtn.classList.add('inline-flex');
+      }
+    }
+
+    function switchCharacterSubTab(subKey) {
+      const detailView = document.getElementById('charSubView-detail');
+      const templateView = document.getElementById('charSubView-template');
+      const btnDetail = document.getElementById('charSubTabBtn-detail');
+      const btnTemplate = document.getElementById('charSubTabBtn-template');
+
+      if (subKey === 'detail') {
+        detailView.classList.remove('hidden');
+        templateView.classList.add('hidden');
+        btnDetail.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs';
+        btnTemplate.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1.5';
+        renderCharacterDetail();
+      } else {
+        detailView.classList.add('hidden');
+        templateView.classList.remove('hidden');
+        btnTemplate.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs flex items-center gap-1.5';
+        btnDetail.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-500 hover:text-slate-800 dark:hover:text-slate-200';
+        renderCharacterTemplateEditor();
+      }
+      lucide.createIcons();
+    }
+
+    function renderCharacterSidebar() {
+      const listEl = document.getElementById('characterSidebarList');
+      const keyword = (document.getElementById('characterSearchInput')?.value || '').trim().toLowerCase();
+      if (!listEl) return;
+
+      const chars = charactersByNovel[currentNovelId] || [];
+      const filtered = chars.filter(c =>
+        c.name.toLowerCase().includes(keyword) || c.role.toLowerCase().includes(keyword)
+      );
+
+      listEl.innerHTML = filtered.map(c => {
+        const isActive = c.id === activeCharacterId;
+        const initial = c.name.charAt(0);
+        return `
+          <button onclick="selectCharacter('${c.id}')" class="w-full text-left p-2.5 rounded-xl border flex items-center gap-2.5 transition-all ${isActive
+            ? 'bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-700 shadow-2xs'
+            : 'bg-white dark:bg-slate-900 border-transparent hover:bg-slate-50 dark:hover:bg-slate-850'}">
+            <div class="w-8 h-8 rounded-lg ${isActive ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'} flex items-center justify-center font-bold text-xs shrink-0">
+              ${initial}
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold truncate ${isActive ? 'text-indigo-700 dark:text-indigo-300' : ''}">${c.name}</p>
+              <p class="text-[11px] text-slate-400 truncate">${c.role}</p>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectCharacter(charId) {
+      activeCharacterId = charId;
+      renderCharacterSidebar();
+      renderCharacterDetail();
+    }
+
+    function addNewCharacter() {
+      const chars = charactersByNovel[currentNovelId] || [];
+      const newId = `c_${Date.now()}`;
+      chars.push({
+        id: newId,
+        name: `신규 등장인물 ${chars.length + 1}`,
+        role: '조연',
+        age: '20세',
+        appearance: '외모 묘사를 입력하세요.',
+        personality: '성격 및 행동 양식을 입력하세요.',
+        values: {}
+      });
+      activeCharacterId = newId;
+      switchCharacterSubTab('detail');
+      renderCharacterSidebar();
+      renderCharacterDetail();
+      showToast('새 캐릭터가 추가되었습니다.');
+    }
+
+    function renderCharacterDetail() {
+      const container = document.getElementById('characterDetailContainer');
+      const chars = charactersByNovel[currentNovelId] || [];
+      const char = chars.find(c => c.id === activeCharacterId) || chars[0];
+      const schema = novelCharacterSchemas[currentNovelId];
+
+      document.getElementById('activeCharTemplateBadge').textContent = schema.templateName;
+
+      if (!char) {
+        container.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">등록된 캐릭터가 없습니다. 좌측에서 새 캐릭터를 추가하세요.</div>`;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-5">
+          <!-- 상단 기본 프로필 -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
+            <div class="flex items-center gap-4">
+              <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
+                ${char.name.charAt(0)}
+              </div>
+              <div class="space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <input type="text" value="${char.name}" onchange="updateCharBasicField('${char.id}', 'name', this.value)" class="font-bold text-lg bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none" />
+                  <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 text-xs font-bold">${char.role}</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">연령: ${char.age}</p>
+              </div>
+            </div>
+            <button onclick="switchCharacterSubTab('template')" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1.5 self-start">
+              <i data-lucide="sliders" class="w-3.5 h-3.5 text-indigo-600"></i>
+              <span>시트 속성 양식 변경</span>
+            </button>
+          </div>
+
+          <!-- 기본 고정 서사 필드 -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">외모 및 인상</label>
+              <textarea rows="2" onchange="updateCharBasicField('${char.id}', 'appearance', this.value)" class="w-full bg-transparent font-medium leading-relaxed focus:outline-none">${char.appearance}</textarea>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">성격 및 행동 특징</label>
+              <textarea rows="2" onchange="updateCharBasicField('${char.id}', 'personality', this.value)" class="w-full bg-transparent font-medium leading-relaxed focus:outline-none">${char.personality}</textarea>
+            </div>
+          </div>
+
+          <!-- 현재 적용된 시트 양식(커스텀 속성) 입력 영역 -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
+                적용 시트 속성 (${schema.templateName})
+              </h4>
+              <span class="text-[11px] text-slate-400">값 수정 시 자동 저장</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              ${schema.fields.map(field => {
+                const val = char.values[field.key] || '';
+                return `
+                  <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 focus-within:border-indigo-500 transition-colors">
+                    <div class="flex items-center justify-between mb-1">
+                      <label class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">${field.label}</label>
+                      <span class="text-[10px] text-slate-400">${field.type}</span>
+                    </div>
+                    <input type="text" value="${val}" placeholder="${field.label} 내용을 입력하세요..." onchange="updateCharCustomValue('${char.id}', '${field.key}', this.value)" class="w-full font-bold bg-transparent focus:outline-none" />
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    function updateCharBasicField(charId, key, val) {
+      const chars = charactersByNovel[currentNovelId] || [];
+      const target = chars.find(c => c.id === charId);
+      if (target) {
+        target[key] = val;
+        renderCharacterSidebar();
+        showToast('캐릭터 기본 정보가 저장되었습니다.');
+      }
+    }
+
+    function updateCharCustomValue(charId, fieldKey, val) {
+      const chars = charactersByNovel[currentNovelId] || [];
+      const target = chars.find(c => c.id === charId);
+      if (target) {
+        target.values[fieldKey] = val;
+        showToast('캐릭터 시트 항목 값이 저장되었습니다.');
+      }
+    }
+
+    // 수정사항 #3: 캐릭터 속성(템플릿) 양식 편집 및 타 소설 공용 저장/불러오기
+    function renderCharacterTemplateEditor() {
+      const schema = novelCharacterSchemas[currentNovelId];
+      const fieldsListEl = document.getElementById('currentSchemaFieldsList');
+      const templatesListEl = document.getElementById('savedGlobalTemplatesList');
+
+      document.getElementById('templateTargetNovelName').textContent = novelsMeta[currentNovelId].title;
+
+      fieldsListEl.innerHTML = schema.fields.map((f, index) => `
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="w-5 h-5 rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-bold text-[11px] flex items-center justify-center">${index + 1}</span>
+            <span class="font-bold">${f.label}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500">${f.type}</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="moveSchemaField(${index}, -1)" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400" title="위로 이동"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
+            <button onclick="moveSchemaField(${index}, 1)" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400" title="아래로 이동"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+            <button onclick="removeSchemaField(${index})" class="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950 text-red-500" title="속성 삭제"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      templatesListEl.innerHTML = globalCharacterTemplates.map(tpl => {
+        const isCurrent = schema.templateName === tpl.name;
+        return `
+          <div class="p-4 rounded-xl border transition-all ${isCurrent
+            ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-700'
+            : 'bg-slate-50/70 dark:bg-slate-850 border-slate-200/80 dark:border-slate-800'}">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-bold text-xs">${tpl.name}</span>
+              ${isCurrent ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white">현재 적용중</span>` : ''}
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2.5">${tpl.description}</p>
+            <div class="flex flex-wrap gap-1 mb-3">
+              ${tpl.fields.map(f => `<span class="text-[10px] px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 font-medium">${f.label}</span>`).join('')}
+            </div>
+            <button onclick="applyGlobalTemplateToCurrentNovel('${tpl.id}')" class="w-full py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 hover:text-indigo-600 text-xs font-bold transition-colors">
+              현재 작품에 이 양식 불러오기
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function addAttributeToCurrentSchema() {
+      const nameInput = document.getElementById('newAttrNameInput');
+      const typeSelect = document.getElementById('newAttrTypeSelect');
+      const label = nameInput.value.trim();
+      if (!label) { showToast('추가할 속성 이름을 입력하세요.'); return; }
+
+      const schema = novelCharacterSchemas[currentNovelId];
+      schema.fields.push({
+        key: `custom_${Date.now()}`,
+        label,
+        type: typeSelect.value
+      });
+      nameInput.value = '';
+      renderCharacterTemplateEditor();
+      showToast(`[${label}] 속성이 현재 시트 양식에 추가되었습니다.`);
+    }
+
+    function moveSchemaField(index, dir) {
+      const fields = novelCharacterSchemas[currentNovelId].fields;
+      const targetIdx = index + dir;
+      if (targetIdx < 0 || targetIdx >= fields.length) return;
+      [fields[index], fields[targetIdx]] = [fields[targetIdx], fields[index]];
+      renderCharacterTemplateEditor();
+    }
+
+    function removeSchemaField(index) {
+      const fields = novelCharacterSchemas[currentNovelId].fields;
+      if (fields.length <= 1) { showToast('최소 1개 이상의 속성이 필요합니다.'); return; }
+      fields.splice(index, 1);
+      renderCharacterTemplateEditor();
+    }
+
+    function saveCurrentSchemaAsGlobalTemplate() {
+      const nameInput = document.getElementById('saveTemplateNameInput');
+      const tplName = nameInput.value.trim();
+      if (!tplName) { showToast('저장할 공용 시트 양식의 이름을 입력하세요.'); return; }
+
+      const currentFields = JSON.parse(JSON.stringify(novelCharacterSchemas[currentNovelId].fields));
+      const newId = `tpl_${Date.now()}`;
+      globalCharacterTemplates.unshift({
+        id: newId,
+        name: tplName,
+        description: `${novelsMeta[currentNovelId].title}에서 생성된 사용자 정의 공용 시트 양식 (${currentFields.length}개 항목)`,
+        fields: currentFields
+      });
+      novelCharacterSchemas[currentNovelId].templateId = newId;
+      novelCharacterSchemas[currentNovelId].templateName = tplName;
+
+      nameInput.value = '';
+      renderCharacterTemplateEditor();
+      document.getElementById('activeCharTemplateBadge').textContent = tplName;
+      showToast(`[${tplName}] 양식이 저장되었습니다. 이제 다른 소설에서도 불러올 수 있습니다!`);
+    }
+
+    function applyGlobalTemplateToCurrentNovel(tplId) {
+      const tpl = globalCharacterTemplates.find(t => t.id === tplId);
+      if (!tpl) return;
+      novelCharacterSchemas[currentNovelId] = {
+        templateId: tpl.id,
+        templateName: tpl.name,
+        fields: JSON.parse(JSON.stringify(tpl.fields))
+      };
+      renderCharacterTemplateEditor();
+      document.getElementById('activeCharTemplateBadge').textContent = tpl.name;
+      showToast(`[${novelsMeta[currentNovelId].title}] 작품에 '${tpl.name}' 양식을 적용했습니다.`);
+    }
+
+    // =========================================================================
+    // 수정사항 #5, #6, #7: 메일 정리함 (출판사·메일·파일 양식 업로드, 작품별 & 계약 필터)
+    // =========================================================================
+    function setMailNovelFilter(novelId) {
+      currentMailNovelFilter = novelId;
+      document.querySelectorAll('.mail-novel-filter-btn').forEach(btn => {
+        if (btn.dataset.mailNovel === novelId) {
+          btn.className = 'mail-novel-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition-colors';
+        } else {
+          btn.className = 'mail-novel-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 transition-colors';
+        }
+      });
+      renderMailArchive();
+    }
+
+    function renderMailArchive() {
+      const grid = document.getElementById('mailArchiveGrid');
+      const contractFilter = document.getElementById('mailContractFilter').value;
+      const keyword = (document.getElementById('mailSearchInput').value || '').trim().toLowerCase();
+
+      const contractedTotal = mailArchiveItems.filter(m => m.isContracted).length;
+      document.getElementById('sidebarContractedCountBadge').textContent = `계약 ${contractedTotal}`;
+
+      const filtered = mailArchiveItems.filter(item => {
+        if (currentMailNovelFilter !== 'ALL' && item.novelId !== currentMailNovelFilter) return false;
+        if (contractFilter === 'CONTRACTED' && !item.isContracted) return false;
+        if (contractFilter === 'UNCONTRACTED' && item.isContracted) return false;
+        if (keyword) {
+          const matchText = `${item.publisherName} ${item.email} ${item.fileName} ${item.memo}`.toLowerCase();
+          if (!matchText.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full p-10 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center text-xs text-slate-400">조건에 해당하는 출판사 메일 및 양식 기록이 없습니다.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(item => {
+        const novelTitle = novelsMeta[item.novelId]?.title || '공통';
+        const cardBorder = item.isContracted
+          ? 'border-emerald-300 dark:border-emerald-800/80 ring-1 ring-emerald-500/15'
+          : 'border-slate-200/80 dark:border-slate-800';
+
+        return `
+          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border ${cardBorder} shadow-card flex flex-col justify-between gap-4 transition-all hover:shadow-soft">
+            <div class="space-y-3">
+              <!-- 상단 작품 태그 & 계약 완료 배지 -->
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 truncate">
+                  📖 ${novelTitle}
+                </span>
+                <button onclick="toggleMailContractStatus('${item.id}')" title="클릭하여 계약 상태 전환" class="shrink-0">
+                  ${item.isContracted
+                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold border border-emerald-300 dark:border-emerald-800">✓ 계약한 출판사</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-[11px] font-semibold">투고·협의 중</span>`
+                  }
+                </button>
+              </div>
+
+              <!-- 출판사명 & 이메일 주소 -->
+              <div>
+                <h4 class="font-bold text-base">${item.publisherName}</h4>
+                <div class="mt-1 flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200/60 dark:border-slate-800">
+                  <span class="text-xs font-mono text-indigo-600 dark:text-indigo-400 truncate">${item.email}</span>
+                  <button onclick="copyPlainText('${item.email}')" class="p-1 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-500 shrink-0" title="이메일 주소 복사">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 업로드된 출판사 양식 파일 박스 -->
+              <div class="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/60 flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
+                    ${item.fileExt}
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold truncate">${item.fileName}</p>
+                    <p class="text-[10px] text-slate-400">${item.fileSize} · 등록일 ${item.updatedAt}</p>
+                  </div>
+                </div>
+                <button onclick="showToast('[${item.fileName}] 양식 파일을 다운로드합니다.')" class="p-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 text-indigo-600 dark:text-indigo-400 shrink-0" title="양식 파일 다운로드">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+
+              <!-- 메모 -->
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">${item.memo}</p>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+              <span>최종 정리: ${item.updatedAt}</span>
+              <button onclick="deleteMailRecord('${item.id}')" class="text-slate-400 hover:text-red-500 font-medium">삭제</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function toggleMailContractStatus(mailId) {
+      const target = mailArchiveItems.find(m => m.id === mailId);
+      if (target) {
+        target.isContracted = !target.isContracted;
+        renderMailArchive();
+        showToast(target.isContracted
+          ? `[${target.publisherName}]을(를) 계약한 출판사로 표시했습니다.`
+          : `[${target.publisherName}]의 계약 표기를 해제했습니다.`);
+      }
+    }
+
+    function deleteMailRecord(mailId) {
+      mailArchiveItems = mailArchiveItems.filter(m => m.id !== mailId);
+      renderMailArchive();
+      showToast('메일 정리함 항목이 삭제되었습니다.');
+    }
+
+    function openNewMailRecordModal() {
+      pendingUploadFile = null;
+      document.getElementById('uploadedFilePreviewText').textContent = '클릭하여 양식 파일을 선택하세요';
+      document.getElementById('mailNovelSelect').value = currentNovelId;
+      document.getElementById('newMailRecordModal').classList.remove('hidden');
+    }
+
+    function closeNewMailRecordModal() {
+      document.getElementById('newMailRecordModal').classList.add('hidden');
+    }
+
+    function handleMailFileSelected(input) {
+      if (input.files && input.files[0]) {
+        const file = input.files[0];
+        const sizeKb = Math.max(1, Math.round(file.size / 1024));
+        const ext = (file.name.split('.').pop() || 'FILE').toUpperCase();
+        pendingUploadFile = {
+          name: file.name,
+          size: `${sizeKb} KB`,
+          ext
+        };
+        document.getElementById('uploadedFilePreviewText').textContent = `선택됨: ${file.name} (${sizeKb} KB)`;
+      }
+    }
+
+    function saveNewMailRecord() {
+      const pubName = document.getElementById('mailPubNameInput').value.trim();
+      const email = document.getElementById('mailEmailInput').value.trim();
+      const novelId = document.getElementById('mailNovelSelect').value;
+      const memo = document.getElementById('mailMemoInput').value.trim();
+      const isContracted = document.getElementById('mailIsContractedCheck').checked;
+
+      if (!pubName || !email) {
+        showToast('출판사 이름과 메일 주소를 모두 입력하세요.');
+        return;
+      }
+
+      const fileObj = pendingUploadFile || {
+        name: `${pubName}_투고및계약_표준양식.docx`,
+        size: '310 KB',
+        ext: 'DOCX'
+      };
+
+      mailArchiveItems.unshift({
+        id: `m_${Date.now()}`,
+        publisherName: pubName,
+        email,
+        novelId,
+        isContracted,
+        fileName: fileObj.name,
+        fileSize: fileObj.size,
+        fileExt: fileObj.ext,
+        memo: memo || '출판사 담당 메일 및 투고 양식 보관.',
+        updatedAt: '2026-11-26'
+      });
+
+      document.getElementById('mailPubNameInput').value = '';
+      document.getElementById('mailEmailInput').value = '';
+      document.getElementById('mailMemoInput').value = '';
+      document.getElementById('mailIsContractedCheck').checked = false;
+      closeNewMailRecordModal();
+      renderMailArchive();
+      showToast(`[${pubName}] 메일과 양식 파일이 정리함에 저장되었습니다.`);
+    }
+
+    function copyPlainText(text) {
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast(`복사 완료: ${text}`);
+    }
+
+    // =========================================================================
+    // 기존 대시보드 잔디, 스토리보드, 캘린더, 모바일 미리보기 로직
+    // =========================================================================
+    function renderCompactGrass() {
+      const container = document.getElementById('grassGrid');
+      if (!container) return;
+      container.innerHTML = '';
+
+      for (let i = 0; i < 112; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'w-2.5 h-2.5 rounded-[2px] transition-transform hover:scale-125 cursor-pointer';
+        const isRestDay = (i % 7 === 6) || i === 101 || i === 107;
+        if (isRestDay && i !== 111) {
+          cell.classList.add('bg-sky-200', 'dark:bg-sky-900/90', 'border', 'border-sky-400');
+          cell.title = '등록된 휴식일 (스트릭 유지)';
+        } else {
+          const rand = (i * 19 + 5) % 10;
+          if (rand === 0) {
+            cell.classList.add('bg-slate-100', 'dark:bg-slate-800', 'border', 'border-slate-200/70', 'dark:border-slate-700');
+            cell.title = '0자';
+          } else if (rand <= 3) {
+            cell.classList.add('bg-emerald-200', 'dark:bg-emerald-900');
+            cell.title = '650자';
+          } else if (rand <= 6) {
+            cell.classList.add('bg-emerald-400', 'dark:bg-emerald-700');
+            cell.title = '1,820자';
+          } else {
+            cell.classList.add('bg-emerald-600', 'dark:bg-emerald-500');
+            cell.title = '3,240자';
+          }
+        }
+        container.appendChild(cell);
+      }
+    }
+
+    function toggleStoryboardHeader() {
+      isStoryboardHeaderOpen = !isStoryboardHeaderOpen;
+      const body = document.getElementById('editorStoryboardHeaderBody');
+      const text = document.getElementById('toggleSbHeaderText');
+      const icon = document.getElementById('toggleSbHeaderIcon');
+
+      if (isStoryboardHeaderOpen) {
+        body.classList.remove('hidden');
+        text.textContent = '접기';
+        icon.setAttribute('data-lucide', 'chevron-up');
+      } else {
+        body.classList.add('hidden');
+        text.textContent = '펼치기';
+        icon.setAttribute('data-lucide', 'chevron-down');
+      }
+      lucide.createIcons();
+    }
+
+    function renderEditorStoryboardHeader() {
+      const container = document.getElementById('editorHeaderSbCards');
+      const linked = storyboardItems.filter(item => item.linkedChapters.includes(activeChapterNo));
+
+      document.getElementById('headerSbCountBadge').textContent = `${linked.length}건 연결됨`;
+      const hasAlert = linked.some(i => i.needsCheck);
+      const alertBadge = document.getElementById('headerSbAlertBadge');
+      if (hasAlert) alertBadge.classList.remove('hidden');
+      else alertBadge.classList.add('hidden');
+
+      if (linked.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400 py-1">현재 회차(${activeChapterNo}화)에 연결된 스토리보드 항목이 없습니다.</p>`;
+        return;
+      }
+
+      container.innerHTML = linked.map(item => `
+        <div class="p-2.5 rounded-xl border text-xs flex items-start justify-between gap-2 transition-all ${item.needsCheck
+          ? 'bg-red-50/90 dark:bg-red-950/40 border-red-400 dark:border-red-700'
+          : 'bg-slate-50 dark:bg-slate-850 border-slate-200/80 dark:border-slate-800'}">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 mb-0.5">
+              <span class="text-[10px] font-bold px-1.5 py-0.2 rounded ${item.needsCheck ? 'bg-red-600 text-white' : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400'}">${item.type}</span>
+              <span class="font-bold truncate ${item.needsCheck ? 'text-red-700 dark:text-red-300' : ''}">${item.needsCheck ? '⚠️ ' : ''}${item.title}</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${item.content}</p>
+          </div>
+          <label class="inline-flex items-center gap-1 shrink-0 cursor-pointer text-[11px] font-bold ${item.needsCheck ? 'text-red-600 dark:text-red-400' : 'text-slate-400'}">
+            <input type="checkbox" ${item.needsCheck ? 'checked' : ''} onchange="toggleStoryboardNeedsCheck(${item.id})" class="rounded text-red-600" />
+            <span>확인</span>
+          </label>
+        </div>
+      `).join('');
+    }
+
+    function toggleMobilePreviewDrawer(forceState) {
+      isMobilePreviewOpen = typeof forceState === 'boolean' ? forceState : !isMobilePreviewOpen;
+      const sidebar = document.getElementById('mobilePreviewSidebar');
+      const label = document.getElementById('mobilePreviewBtnLabel');
+
+      if (isMobilePreviewOpen) {
+        sidebar.classList.remove('hidden');
+        label.textContent = '모바일 미리보기 접기';
+        applyPreviewStyles();
+      } else {
+        sidebar.classList.add('hidden');
+        label.textContent = '모바일 미리보기 열기';
+      }
+    }
+
+    function togglePresetControls() {
+      document.getElementById('presetControlsBody').classList.toggle('hidden');
+    }
+
+    function updateEditorCustomLayout() {
+      const widthVal = document.getElementById('editorWidthSlider').value;
+      const fontVal = document.getElementById('editorFontSlider').value;
+      document.getElementById('editorWidthLabel').textContent = `${widthVal}px`;
+      document.getElementById('editorFontLabel').textContent = `${fontVal}px`;
+      document.getElementById('editorPaperContainer').style.maxWidth = `${widthVal}px`;
+      document.getElementById('richEditorContainer').style.fontSize = `${fontVal}px`;
+    }
+
+    function renderStoryboard() {
+      const container = document.getElementById('storyboardChaptersContainer');
+      const filterOnly = document.getElementById('filterNeedsCheckOnly').checked;
+      container.innerHTML = '';
+
+      const needsCheckCount = storyboardItems.filter(item => item.needsCheck).length;
+      document.getElementById('sidebarNeedsCheckBadge').textContent = needsCheckCount;
+      document.getElementById('dashNeedsCheckCount').textContent = `${needsCheckCount}건`;
+
+      const chapters = [
+        { id: 1, title: '1챕터: 회귀와 입학' },
+        { id: 2, title: '2챕터: 단서의 추적' },
+        { id: 3, title: '3챕터: 시계탑의 진실' }
+      ];
+
+      chapters.forEach(chap => {
+        const items = storyboardItems.filter(item => item.chapterId === chap.id && (!filterOnly || item.needsCheck));
+        const col = document.createElement('div');
+        col.className = 'p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col gap-3 shadow-card';
+
+        col.innerHTML = `
+          <div class="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+            <h4 class="font-bold text-sm">${chap.title}</h4>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold">${items.length}</span>
+          </div>
+          <div class="space-y-3">
+            ${items.length === 0 ? `<p class="text-xs text-slate-400 py-6 text-center">항목이 없습니다.</p>` : ''}
+            ${items.map(item => {
+              const cardStyle = item.needsCheck
+                ? 'bg-red-50/90 dark:bg-red-950/40 border-red-400 dark:border-red-700 ring-1 ring-red-400/30'
+                : 'bg-slate-50/70 dark:bg-slate-850 border-slate-200/80 dark:border-slate-800';
+              const titleStyle = item.needsCheck ? 'text-red-700 dark:text-red-300' : '';
+
+              return `
+                <div class="p-3.5 rounded-xl border transition-all ${cardStyle}">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">${item.type}</span>
+                      <span class="text-[11px] text-slate-400">${item.status}</span>
+                    </div>
+                    <label class="inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer select-none ${item.needsCheck ? 'text-red-600 dark:text-red-400' : 'text-slate-400'}">
+                      <input type="checkbox" ${item.needsCheck ? 'checked' : ''} onchange="toggleStoryboardNeedsCheck(${item.id})" class="rounded text-red-600 cursor-pointer" />
+                      <span>확인 필요</span>
+                    </label>
+                  </div>
+                  <h5 class="font-bold text-sm leading-snug ${titleStyle}">${item.needsCheck ? '⚠️ ' : ''}${item.title}</h5>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">${item.content}</p>
+                  <div class="mt-3 pt-2 border-t border-black/5 dark:border-white/5 flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[11px] text-slate-400">연결:</span>
+                    ${item.linkedChapters.map(chNo => `
+                      <button onclick="openChapterInEditor(${chNo})" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold transition-colors">
+                        <i data-lucide="link-2" class="w-3 h-3"></i>
+                        <span>${chNo}화</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+        container.appendChild(col);
+      });
+      lucide.createIcons();
+    }
+
+    function toggleStoryboardNeedsCheck(itemId) {
+      const target = storyboardItems.find(i => i.id === itemId);
+      if (target) {
+        target.needsCheck = !target.needsCheck;
+        renderStoryboard();
+        renderEditorStoryboardHeader();
+        renderChapterSidebarList();
+        showToast(target.needsCheck
+          ? `'${target.title}' 항목을 [확인 필요]로 표시했습니다.`
+          : `'${target.title}' 항목의 확인 필요 표시를 해제했습니다.`);
+      }
+    }
+
+    function openNewStoryboardModal() { document.getElementById('newStoryboardModal').classList.remove('hidden'); }
+    function closeNewStoryboardModal() { document.getElementById('newStoryboardModal').classList.add('hidden'); }
+    function createStoryboardItem() {
+      const chapterId = parseInt(document.getElementById('newSbChapter').value, 10);
+      const type = document.getElementById('newSbType').value;
+      const linkedCh = parseInt(document.getElementById('newSbLinkedCh').value, 10) || 4;
+      const title = document.getElementById('newSbTitle').value.trim();
+      const content = document.getElementById('newSbContent').value.trim();
+      const needsCheck = document.getElementById('newSbNeedsCheck').checked;
+
+      if (!title) { showToast('스토리 항목 제목을 입력하세요.'); return; }
+
+      storyboardItems.push({
+        id: Date.now(), chapterId, type, title,
+        content: content || '상세 설정 내용',
+        linkedChapters: [linkedCh], status: '기획', needsCheck
+      });
+
+      document.getElementById('newSbTitle').value = '';
+      document.getElementById('newSbContent').value = '';
+      document.getElementById('newSbNeedsCheck').checked = false;
+      closeNewStoryboardModal();
+      renderStoryboard();
+      renderEditorStoryboardHeader();
+      renderChapterSidebarList();
+      showToast('새 스토리보드 항목이 추가되었습니다.');
+    }
+
+    // 캘린더 렌더링
+    function renderCalendar() {
+      const grid = document.getElementById('calendarDaysGrid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      const weeklySundays = new Set([1, 8, 15, 22, 29]);
+      let totalRestCount = 0;
+
+      for (let day = 1; day <= 30; day++) {
+        const isSunday = weeklySundays.has(day);
+        const isCustomRest = customRestDates.has(day);
+        const isExceptionWork = exceptionWorkDates.has(day);
+
+        let dayStatus = 'WORK';
+        if (isExceptionWork) {
+          dayStatus = 'EXCEPTION_WORK';
+        } else if (isSunday || isCustomRest) {
+          dayStatus = 'REST';
+          totalRestCount++;
+        }
+
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.onclick = () => toggleCalendarDay(day, isSunday);
+
+        let cellClass = 'p-2 rounded-xl border text-left min-h-[72px] flex flex-col justify-between transition-all hover:shadow-xs ';
+        let badgeHtml = '';
+
+        if (dayStatus === 'REST') {
+          cellClass += 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/80';
+          badgeHtml = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-200/80 dark:bg-sky-900 text-sky-800 dark:text-sky-200">${isSunday ? '정기 휴식' : '개인 휴식'}</span>`;
+        } else if (dayStatus === 'EXCEPTION_WORK') {
+          cellClass += 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800';
+          badgeHtml = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-200/80 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200">예외 집필일</span>`;
+        } else {
+          cellClass += 'bg-slate-50/50 dark:bg-slate-850/60 border-slate-200/70 dark:border-slate-800 hover:border-indigo-300';
+          badgeHtml = `<span class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400">집필일</span>`;
+        }
+
+        const isToday = day === 26;
+        cell.className = cellClass + (isToday ? ' ring-2 ring-indigo-500' : '');
+        cell.innerHTML = `
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-bold ${isSunday ? 'text-red-500' : ''}">${day}</span>
+            ${isToday ? '<span class="text-[9px] font-bold px-1 rounded bg-indigo-600 text-white">오늘</span>' : ''}
+          </div>
+          <div class="mt-1">${badgeHtml}</div>
+        `;
+        grid.appendChild(cell);
+      }
+
+      const workDays = Math.max(30 - totalRestCount, 1);
+      const dailyTarget = Math.ceil(65000 / workDays);
+
+      document.getElementById('calRestCountText').textContent = `- ${totalRestCount}일`;
+      document.getElementById('calDailyTargetText').textContent = `${dailyTarget.toLocaleString()}자`;
+      document.getElementById('headerDailyGoal').textContent = `${dailyTarget.toLocaleString()}자`;
+      document.getElementById('dashWorkDays').textContent = `${workDays}일`;
+      document.getElementById('dashRestDays').textContent = `${totalRestCount}일`;
+
+      const ruleList = document.getElementById('restRuleSummaryList');
+      if (ruleList) {
+        ruleList.innerHTML = `
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 flex justify-between">
+            <span class="font-semibold">매주 일요일</span>
+            <span class="text-sky-600 dark:text-sky-400 font-bold">반복 휴식 규칙</span>
+          </div>
+          ${[...customRestDates].sort((a,b)=>a-b).map(d => `
+            <div class="p-2.5 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/70 dark:border-sky-800 flex justify-between">
+              <span class="font-semibold">2026-11-${String(d).padStart(2,'0')}</span>
+              <span class="text-sky-600 dark:text-sky-400 font-bold">일회성 휴식일</span>
+            </div>
+          `).join('')}
+          ${[...exceptionWorkDates].sort((a,b)=>a-b).map(d => `
+            <div class="p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800 flex justify-between">
+              <span class="font-semibold">2026-11-${String(d).padStart(2,'0')}</span>
+              <span class="text-emerald-600 dark:text-emerald-400 font-bold">예외 집필일</span>
+            </div>
+          `).join('')}
+        `;
+      }
+    }
+
+    function toggleCalendarDay(day, isSunday) {
+      if (isSunday) {
+        if (exceptionWorkDates.has(day)) {
+          exceptionWorkDates.delete(day);
+          showToast(`11월 ${day}일(일)을 다시 정기 휴식일로 복원했습니다.`);
+        } else {
+          exceptionWorkDates.add(day);
+          showToast(`11월 ${day}일(일)을 [예외 집필일]로 지정했습니다.`);
+        }
+      } else {
+        if (customRestDates.has(day)) {
+          customRestDates.delete(day);
+          showToast(`11월 ${day}일 휴식일을 해제했습니다.`);
+        } else {
+          customRestDates.add(day);
+          showToast(`11월 ${day}일을 [개인 휴식일]로 등록했습니다.`);
+        }
+      }
+      renderCalendar();
+    }
+
+    // 에디터 입력 및 미리보기 동기화
+    function handleEditorInput() {
+      saveCurrentEditorToChapterData();
+      updateWordCounts();
+      renderChapterSidebarList();
+      applyPreviewStyles();
+
+      const statusEl = document.getElementById('autoSaveStatus');
+      statusEl.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span class="hidden sm:inline">저장 중</span>`;
+      statusEl.className = 'text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 px-1.5';
+      lucide.createIcons();
+
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => {
+        statusEl.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">저장됨</span>`;
+        statusEl.className = 'text-[11px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1 px-1.5';
+        lucide.createIcons();
+      }, 900);
+    }
+
+    function updateWordCounts() {
+      const text = document.getElementById('richEditorContainer').innerText || '';
+      const withSpace = text.replace(/\n/g, '').length;
+      const noSpace = text.replace(/\s/g, '').length;
+      document.getElementById('charCountWithSpace').textContent = `${withSpace.toLocaleString()}자`;
+      document.getElementById('charCountNoSpace').textContent = `${noSpace.toLocaleString()}자`;
+    }
+
+    function formatDoc(cmd) { document.execCommand(cmd, false, null); }
+
+    function insertSeparator() {
+      const container = document.getElementById('richEditorContainer');
+      const p = document.createElement('p');
+      p.className = 'editor-paragraph text-center tracking-widest text-slate-400';
+      p.textContent = '* * *';
+      container.appendChild(p);
+      handleEditorInput();
+    }
+
+    function toggleFocusMode() {
+      isFocusMode = !isFocusMode;
+      const container = document.getElementById('richEditorContainer');
+      const btn = document.getElementById('focusModeBtn');
+      if (isFocusMode) {
+        container.classList.add('focus-mode-active');
+        btn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+        showToast('집중 모드 활성화 (ESC 키로 해제)');
+      } else {
+        container.classList.remove('focus-mode-active');
+        btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+      }
+    }
+
+    function updateActiveParagraph() {
+      const paragraphs = document.querySelectorAll('#richEditorContainer p, #richEditorContainer div');
+      paragraphs.forEach(p => {
+        p.classList.add('editor-paragraph');
+        p.classList.remove('active-paragraph');
+      });
+      const sel = window.getSelection();
+      if (sel && sel.anchorNode) {
+        let node = sel.anchorNode;
+        while (node && node.id !== 'richEditorContainer') {
+          if (node.parentNode && node.parentNode.id === 'richEditorContainer') {
+            node.classList.add('active-paragraph');
+            break;
+          }
+          node = node.parentNode;
+        }
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isFocusMode) toggleFocusMode();
+    });
+
+    function createManualVersion() {
+      showToast('현재 원고 상태가 새 버전 스냅샷으로 저장되었습니다.');
+    }
+
+    // 모바일 미리보기 프리셋
+    function renderPlatformPresetTabs() {
+      const container = document.getElementById('platformPresetTabs');
+      if (!container) return;
+      container.innerHTML = platformPresets.map(preset => {
+        const isActive = preset.id === activePresetId;
+        return `
+          <button onclick="selectPlatformPreset('${preset.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${isActive
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'}">
+            ${preset.platformName}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectPlatformPreset(presetId) {
+      activePresetId = presetId;
+      const preset = platformPresets.find(p => p.id === presetId) || platformPresets[0];
+      document.getElementById('presetNameInput').value = preset.platformName;
+      document.getElementById('rangeViewportWidth').value = preset.viewportWidthPx;
+      document.getElementById('rangeFontSize').value = preset.fontSizePx;
+      document.getElementById('rangeLineHeight').value = preset.lineHeight;
+      document.getElementById('rangeParagraphGap').value = preset.paragraphGapPx;
+      document.getElementById('rangeIndentSize').value = preset.indentSizePx;
+      currentPreviewTheme = preset.themeMode;
+
+      renderPlatformPresetTabs();
+      applyPreviewStyles();
+    }
+
+    function setPreviewTheme(theme) {
+      currentPreviewTheme = theme;
+      applyPreviewStyles();
+    }
+
+    function applyPreviewStyles() {
+      const platformName = document.getElementById('presetNameInput').value || '사용자 설정';
+      const viewportWidth = document.getElementById('rangeViewportWidth').value;
+      const fontSize = document.getElementById('rangeFontSize').value;
+      const lineHeight = document.getElementById('rangeLineHeight').value;
+      const paragraphGap = document.getElementById('rangeParagraphGap').value;
+      const indentSize = document.getElementById('rangeIndentSize').value;
+
+      document.getElementById('valViewportWidth').textContent = `${viewportWidth}px`;
+      document.getElementById('valFontSize').textContent = `${fontSize}px`;
+      document.getElementById('valLineHeight').textContent = lineHeight;
+      document.getElementById('valParagraphGap').textContent = `${paragraphGap}px`;
+      document.getElementById('valIndentSize').textContent = `${indentSize}px`;
+
+      const phoneFrame = document.getElementById('phoneFrame');
+      phoneFrame.style.width = `${viewportWidth}px`;
+      phoneFrame.classList.remove('viewer-theme-LIGHT', 'viewer-theme-SEPIA', 'viewer-theme-DARK');
+      phoneFrame.classList.add(`viewer-theme-${currentPreviewTheme}`);
+
+      document.getElementById('phoneHeaderPlatformName').textContent = platformName;
+      document.getElementById('phoneHeaderSpec').textContent = `${viewportWidth}px · ${fontSize}px`;
+
+      syncMobilePreviewContent();
+    }
+
+    function syncMobilePreviewContent() {
+      const fontSize = document.getElementById('rangeFontSize').value;
+      const lineHeight = document.getElementById('rangeLineHeight').value;
+      const paragraphGap = document.getElementById('rangeParagraphGap').value;
+      const indentSize = document.getElementById('rangeIndentSize').value;
+
+      const editorParagraphs = document.querySelectorAll('#richEditorContainer p');
+      const phoneBody = document.getElementById('phoneViewportBody');
+      const titleText = document.getElementById('chapterTitleInput').value;
+
+      let html = `<h4 style="font-size: ${parseInt(fontSize, 10) + 2}px; margin-bottom: 20px;" class="font-bold leading-snug">${titleText}</h4>`;
+      editorParagraphs.forEach(p => {
+        const text = p.textContent.trim();
+        if (!text) return;
+        const isCenter = text === '* * *';
+        html += `
+          <p style="
+            font-size: ${fontSize}px;
+            line-height: ${lineHeight};
+            margin-bottom: ${paragraphGap}px;
+            text-indent: ${isCenter ? '0px' : indentSize + 'px'};
+            text-align: ${isCenter ? 'center' : 'left'};
+          ">${text}</p>
+        `;
+      });
+      phoneBody.innerHTML = html;
+    }
+
+    function saveCurrentPlatformPreset() {
+      const preset = platformPresets.find(p => p.id === activePresetId);
+      if (!preset) return;
+      preset.platformName = document.getElementById('presetNameInput').value.trim() || preset.platformName;
+      preset.viewportWidthPx = parseInt(document.getElementById('rangeViewportWidth').value, 10);
+      preset.fontSizePx = parseInt(document.getElementById('rangeFontSize').value, 10);
+      preset.lineHeight = parseFloat(document.getElementById('rangeLineHeight').value);
+      preset.paragraphGapPx = parseInt(document.getElementById('rangeParagraphGap').value, 10);
+      preset.indentSizePx = parseInt(document.getElementById('rangeIndentSize').value, 10);
+      preset.themeMode = currentPreviewTheme;
+
+      renderPlatformPresetTabs();
+      applyPreviewStyles();
+      showToast(`[${preset.platformName}] 뷰어 설정이 저장되었습니다.`);
+    }
+
+    function saveAsNewPlatformPreset() {
+      const rawName = document.getElementById('presetNameInput').value.trim();
+      const newName = rawName ? `${rawName}2` : `새 플랫폼 ${platformPresets.length + 1}`;
+      const newId = `preset_${Date.now()}`;
+      platformPresets.push({
+        id: newId,
+        platformName: newName,
+        viewportWidthPx: parseInt(document.getElementById('rangeViewportWidth').value, 10),
+        fontSizePx: parseInt(document.getElementById('rangeFontSize').value, 10),
+        lineHeight: parseFloat(document.getElementById('rangeLineHeight').value),
+        paragraphGapPx: parseInt(document.getElementById('rangeParagraphGap').value, 10),
+        indentSizePx: parseInt(document.getElementById('rangeIndentSize').value, 10),
+        themeMode: currentPreviewTheme
+      });
+      selectPlatformPreset(newId);
+      showToast(`[${newName}] 새 프리셋이 추가되었습니다.`);
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-lg flex items-center gap-2 transition-opacity duration-300';
+      toast.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4 text-indigo-400 dark:text-indigo-600 shrink-0"></i><span>${message}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 280);
+      }, 2500);
+    }
+  </script>
+</body>
+</html>

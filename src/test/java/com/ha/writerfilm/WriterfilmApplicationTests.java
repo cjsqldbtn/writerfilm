@@ -9,13 +9,13 @@ import com.ha.writerfilm.member.MemberMapper;
 @SpringBootTest
 class WriterfilmApplicationTests {
 	@Autowired
-	MemberMapper mDao;
+	MemberMapper mMapper;
 
 	@Test
 	void getMemberDtoByEmailTest() {
 		String email = "a";
 
-		System.out.println(mDao.getMemberDtoByEmail(email).getMemberId());
+		System.out.println(mMapper.getMemberDtoByEmail(email).getMemberId());
 	}
 
 }

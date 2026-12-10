@@ -19,8 +19,15 @@
 	</select>
 	<insert id="insertMember" parameterType="com.ha.writerfilm.member.dto.MemberDto">
 		<![CDATA[
-			INSERT INTO member (login_id, password_hash, penname, role)
-			VALUES (#{loginId}, #{passwordHash}, #{penname}, #{role})
+			INSERT INTO member (member_id, login_id, password_hash, penname, role)
+			VALUES (SEQ_MEMBER_ID.nextval, #{loginId}, #{passwordHash}, #{penname}, #{role})
 		]]>
 	</insert>
+	<update id="updateMemberById" parameterType="com.ha.writerfilm.member.dto.MemberDto">
+		<![CDATA[
+			UPDATE member
+			SET password_hash = #{passwordHash}, penname = #{penname}
+			WHERE member_id = #{memberId}
+		]]>
+	</update>
 </mapper>
