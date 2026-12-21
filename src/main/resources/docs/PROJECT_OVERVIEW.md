@@ -3,7 +3,7 @@
 > 최종 갱신: 2026-12-21 · 기준 문서: 설계서 v4.0 + v4.1 변경분, `테이블 sql.txt`
 
 개인 웹소설 작가 한 명이 여러 기기에서 작품 기획, 집필, 일정, 통계를 관리하는 웹 프로그램입니다(설계서 1장).
-현재 저장소에는 **1단계 MVP 백엔드**가 구현되어 있고, 프론트엔드는 초기 골격만 있습니다.
+현재 저장소에는 **1단계 MVP**(백엔드 API + React 화면)가 구현되어 있습니다.
 
 ---
 
@@ -18,15 +18,18 @@
 | Database | Oracle Database 11g / ojdbc6 11.2.0.4 | 시퀀스 PK, `ROWNUM` 페이징, `OFFSET/FETCH`와 IDENTITY 사용 안 함 |
 | 인증 | Spring Security + JWT (jjwt 0.12.6) + BCrypt | STATELESS |
 | 기타 | Lombok, Thymeleaf(의존성만 있고 미사용) | |
-| Frontend | React 19 (CRA), react-router-dom, axios | 골격만 있음. 설계서 권장은 TypeScript + Vite + TipTap |
-| Test | JUnit 5 | 순수 로직 단위 테스트 + DB 연동 컨텍스트 테스트 1개 |
+| Frontend | React 19 + TypeScript + Vite 8 | 설계서 2.1. Node는 fnm으로 관리(v26) |
+| UI | Tailwind CSS v4, lucide-react | v3.html 목업과 같은 디자인 체계, 다크 모드 |
+| Editor | TipTap v3 (StarterKit) | 리치 텍스트 에디터 (설계서 5.2) |
+| HTTP / 라우팅 | axios, react-router-dom 7 | |
+| Test | JUnit 5 | 백엔드 순수 로직 단위 테스트 + DB 연동 컨텍스트 테스트 1개. 프론트는 타입 검사(tsc)만 있음 |
 
 ## 2. 디렉터리 구조
 
 ```text
 writerfilm/
 ├── build.gradle, settings.gradle, gradlew(.bat)
-├── frontend/                         React 앱 (골격만 있음)
+├── frontend/                         React + TS + Vite 앱 (3장-2 참고)
 └── src/
     ├── main/java/com/ha/writerfilm/
     │   ├── WriterfilmApplication.java
@@ -54,6 +57,30 @@ writerfilm/
 ```
 
 모든 모듈은 같은 계층 구조를 따릅니다: `Controller` → `Service`(인터페이스) / `ServiceImpl` → `Mapper`(@Mapper) + `mapper/<모듈>/*.xml`, 그리고 `dto/`.
+
+## 2-1. 프론트엔드 구조
+
+```text
+frontend/
+├── index.html, vite.config.ts (개발 서버 3000, /api → 8090 프록시), tsconfig.json
+└── src/
+    ├── main.tsx, App.tsx          라우팅 (로그인 전: /login, 로그인 후: 아래 화면). 에디터는 지연 로딩
+    ├── api/                       client.ts(axios, JWT, 401 처리) + 모듈별 API·타입
+    │                              (auth, novels, chapters, goal, schedule, stats, dashboard)
+    ├── auth/                      AuthContext(로그인 상태), NovelContext(사이드바 '현재 선택 작품')
+    ├── layout/AppLayout.tsx       사이드바, 헤더, 다크 모드
+    ├── pages/                     화면 단위
+    │   ├── LoginPage              최초 계정 설정 / 로그인
+    │   ├── DashboardPage          대시보드 (읽기 전용 캘린더 포함)
+    │   ├── NovelsPage             작품·회차 관리, 일일 목표 카드
+    │   ├── EditorPage             집필 에디터 (/editor/:chapterId)
+    │   ├── CalendarPage           집필 일정 달력 & 휴식일
+    │   ├── StatsPage              일별·작품별 집필 통계, 잔디
+    │   └── AccountPage            계정 정보
+    ├── components/<화면>/         화면별 컴포넌트
+    │   └── editor/autosave.ts     자동 저장 세션 (디바운스, 동시 요청 1건, 충돌, 오프라인 임시 저장)
+    └── lib/format.ts              숫자, 날짜, D-Day 표기
+```
 
 ## 3. 공통 규약
 
@@ -97,7 +124,13 @@ writerfilm/
 ./gradlew bootRun                     # http://localhost:8090
 ./gradlew compileJava compileTestJava
 ./gradlew test                        # 단위 테스트 + DB 연동 컨텍스트 테스트(WriterfilmApplicationTests)
-cd frontend && npm start              # http://localhost:3000 (8090으로 프록시)
+
+# 프론트엔드 (Node: fnm. 셸에서 먼저 `fnm env` 적용)
+cd frontend
+npm install
+npm run dev                           # http://localhost:3000 (/api는 8090으로 프록시)
+npm run typecheck                     # tsc 타입 검사
+npm run build                         # dist/ 생성
 ```
 
 DB 스키마는 `docs/테이블 sql.txt`를 그대로 사용합니다. 코드에서 DDL을 실행하지 않습니다.
