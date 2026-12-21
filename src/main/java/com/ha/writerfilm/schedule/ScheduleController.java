@@ -46,15 +46,15 @@ public class ScheduleController {
     // ---------- 캘린더 (읽기 모델) ----------
 
     @GetMapping("/calendar")
-    public CalendarResponse calendar(@RequestParam int year, @RequestParam int month,
-            @RequestParam(required = false) Long novelId) {
+    public CalendarResponse calendar(@RequestParam("year") int year, @RequestParam("month") int month,
+            @RequestParam(name = "novelId", required = false) Long novelId) {
         return scheduleService.getCalendar(SecurityUtil.currentMemberId(), novelId, year, month);
     }
 
     // ---------- 요일 규칙 ----------
 
     @GetMapping("/rules")
-    public List<RuleResponse> rules(@RequestParam(required = false) Long novelId) {
+    public List<RuleResponse> rules(@RequestParam(name = "novelId", required = false) Long novelId) {
         return scheduleService.getRules(SecurityUtil.currentMemberId(), novelId);
     }
 
@@ -64,7 +64,7 @@ public class ScheduleController {
     }
 
     @DeleteMapping("/rules/{ruleId}")
-    public ResponseEntity<Void> deleteRule(@PathVariable Long ruleId) {
+    public ResponseEntity<Void> deleteRule(@PathVariable("ruleId") Long ruleId) {
         scheduleService.deleteRule(SecurityUtil.currentMemberId(), ruleId);
         return ResponseEntity.noContent().build();
     }
@@ -73,9 +73,9 @@ public class ScheduleController {
 
     @GetMapping("/exceptions")
     public List<ExceptionResponse> exceptions(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) Long novelId) {
+            @RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(name = "novelId", required = false) Long novelId) {
         return scheduleService.getExceptions(SecurityUtil.currentMemberId(), novelId, from, to);
     }
 
@@ -93,13 +93,13 @@ public class ScheduleController {
     }
 
     @PutMapping("/exceptions/{exceptionId}")
-    public ExceptionResponse updateException(@PathVariable Long exceptionId,
+    public ExceptionResponse updateException(@PathVariable("exceptionId") Long exceptionId,
             @Valid @RequestBody ExceptionUpdateRequest req) {
         return scheduleService.updateException(SecurityUtil.currentMemberId(), exceptionId, req);
     }
 
     @DeleteMapping("/exceptions/{exceptionId}")
-    public ResponseEntity<Void> deleteException(@PathVariable Long exceptionId) {
+    public ResponseEntity<Void> deleteException(@PathVariable("exceptionId") Long exceptionId) {
         scheduleService.deleteException(SecurityUtil.currentMemberId(), exceptionId);
         return ResponseEntity.noContent().build();
     }
@@ -107,9 +107,9 @@ public class ScheduleController {
     // ---------- 날짜별 메모 ----------
 
     @GetMapping("/memos")
-    public List<MemoResponse> memos(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) Long novelId) {
+    public List<MemoResponse> memos(@RequestParam("from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam("to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(name = "novelId", required = false) Long novelId) {
         return scheduleService.getMemos(SecurityUtil.currentMemberId(), novelId, from, to);
     }
 
@@ -120,12 +120,12 @@ public class ScheduleController {
     }
 
     @PutMapping("/memos/{memoId}")
-    public MemoResponse updateMemo(@PathVariable Long memoId, @Valid @RequestBody MemoUpdateRequest req) {
+    public MemoResponse updateMemo(@PathVariable("memoId") Long memoId, @Valid @RequestBody MemoUpdateRequest req) {
         return scheduleService.updateMemo(SecurityUtil.currentMemberId(), memoId, req);
     }
 
     @DeleteMapping("/memos/{memoId}")
-    public ResponseEntity<Void> deleteMemo(@PathVariable Long memoId) {
+    public ResponseEntity<Void> deleteMemo(@PathVariable("memoId") Long memoId) {
         scheduleService.deleteMemo(SecurityUtil.currentMemberId(), memoId);
         return ResponseEntity.noContent().build();
     }
