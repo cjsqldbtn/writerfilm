@@ -1,8 +1,16 @@
 import { StickyNote } from 'lucide-react';
 import type { CalendarDay, CalendarResponse, DayKind } from '../../api/dashboard';
 
-/** 일정 유형별 셀/배지 색상 (설계서 5.1: 집필일/정기 휴식/일회성 휴식/예외 집필일) */
-export const DAY_KIND_STYLE: Record<DayKind, { cell: string; badge: string; dot: string }> = {
+/**
+ * 화면에서 다루는 일정 유형. v4.2의 WEEKEND_REST(주말 제외)를 포함한다
+ * (schedule.ts의 DayKind에 아직 없더라도 동작하도록 합집합으로 둔다).
+ */
+export type ViewDayKind = DayKind;
+
+type KindStyle = { cell: string; badge: string; dot: string };
+
+/** 일정 유형별 셀/배지 색상 (설계서 5.1: 집필일/정기 휴식/일회성 휴식/주말 제외/예외 집필일) */
+export const DAY_KIND_STYLE: Record<ViewDayKind, KindStyle> = {
   WRITING_DAY: {
     cell: 'bg-slate-50/50 dark:bg-slate-850/60 border-slate-200/70 dark:border-slate-800',
     badge: 'text-indigo-600 dark:text-indigo-400 font-medium',
@@ -18,6 +26,11 @@ export const DAY_KIND_STYLE: Record<DayKind, { cell: string; badge: string; dot:
     badge: 'px-1.5 py-0.5 rounded bg-violet-200/80 dark:bg-violet-900 text-violet-800 dark:text-violet-200 font-bold',
     dot: 'bg-violet-500',
   },
+  WEEKEND_REST: {
+    cell: 'bg-teal-50/80 dark:bg-teal-950/40 border-teal-200 dark:border-teal-800/80',
+    badge: 'px-1.5 py-0.5 rounded bg-teal-200/80 dark:bg-teal-900 text-teal-800 dark:text-teal-200 font-bold',
+    dot: 'bg-teal-500',
+  },
   EXCEPTION_WORK: {
     cell: 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800',
     badge: 'px-1.5 py-0.5 rounded bg-emerald-200/80 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 font-bold',
@@ -25,12 +38,18 @@ export const DAY_KIND_STYLE: Record<DayKind, { cell: string; badge: string; dot:
   },
 };
 
-export const DAY_KIND_LABEL: Record<DayKind, string> = {
+export const DAY_KIND_LABEL: Record<ViewDayKind, string> = {
   WRITING_DAY: '집필일',
   REGULAR_REST: '정기 휴식',
   ONE_TIME_REST: '일회성 휴식',
+  WEEKEND_REST: '주말 제외',
   EXCEPTION_WORK: '예외 집필일',
 };
+
+/** 알 수 없는 유형이 오면 휴식/집필 여부에 따라 기본 스타일로 대체한다 */
+export function dayKindStyle(kind: string, writable = false): KindStyle {
+  return DAY_KIND_STYLE[kind as ViewDayKind] ?? (writable ? DAY_KIND_STYLE.WRITING_DAY : DAY_KIND_STYLE.REGULAR_REST);
+}
 
 const WEEK_HEADER = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -61,7 +80,7 @@ export default function MonthCalendar({ calendar, today, selectedDate, onSelect 
           <div key={`lead-${i}`} />
         ))}
         {calendar.days.map((d) => {
-          const style = DAY_KIND_STYLE[d.kind];
+          const style = dayKindStyle(d.kind, d.writable);
           const isToday = d.date === today;
           const isSelected = d.date === selectedDate;
           const dayNo = Number(d.date.slice(8));
@@ -107,7 +126,7 @@ export default function MonthCalendar({ calendar, today, selectedDate, onSelect 
 export function DayKindLegend() {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-      {(Object.keys(DAY_KIND_STYLE) as DayKind[]).map((k) => (
+      {(Object.keys(DAY_KIND_STYLE) as ViewDayKind[]).map((k) => (
         <span key={k} className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
           <span className={`w-2 h-2 rounded-full ${DAY_KIND_STYLE[k].dot}`} />
           {DAY_KIND_LABEL[k]}

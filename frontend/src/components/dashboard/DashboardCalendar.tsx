@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Loader2, Pencil, StickyNote } from 'lucide-react';
 import { loadDashboardCalendar, type CalendarDay, type CalendarResponse } from '../../api/dashboard';
 import { errorMessage } from '../../api/client';
-import { useNovels } from '../../auth/NovelContext';
-import MonthCalendar, { DAY_KIND_STYLE, DayKindLegend } from './MonthCalendar';
+import MonthCalendar, { DayKindLegend, dayKindStyle } from './MonthCalendar';
 
 const WEEKDAY = ['', '월', '화', '수', '목', '금', '토', '일'];
 const key = (y: number, m: number) => `${y}-${m}`;
@@ -20,10 +19,8 @@ interface Props {
  * 휴식일 토글·메모 편집은 하지 않으며 '일정 편집' 버튼으로 집필 일정 탭에 위임한다.
  */
 export default function DashboardCalendar({ initial, today }: Props) {
-  const { novels } = useNovels();
-  // 값: 캘린더 + 조회 당시 작품 목록 서명 (null = 대시보드 응답, 항상 유효)
-  const cache = useRef(new Map<string, { cal: CalendarResponse; sig: string | null }>());
-  const novelSig = novels.map((n) => `${n.novelId}:${n.title}`).join('|');
+  // 월별 캘린더 캐시 (대시보드가 새로 로드되면 초기화)
+  const cache = useRef(new Map<string, CalendarResponse>());
   const [ym, setYm] = useState({ year: initial.year, month: initial.month });
   const [calendar, setCalendar] = useState<CalendarResponse>(initial);
   const [loading, setLoading] = useState(false);
@@ -32,7 +29,7 @@ export default function DashboardCalendar({ initial, today }: Props) {
 
   // 대시보드가 새로 로드되면 이번 달 캐시를 갱신
   useEffect(() => {
-    cache.current = new Map([[key(initial.year, initial.month), { cal: initial, sig: null }]]);
+    cache.current = new Map([[key(initial.year, initial.month), initial]]);
     setYm({ year: initial.year, month: initial.month });
     setCalendar(initial);
     setError(null);
@@ -41,18 +38,18 @@ export default function DashboardCalendar({ initial, today }: Props) {
   useEffect(() => {
     const k = key(ym.year, ym.month);
     const cached = cache.current.get(k);
-    if (cached && (cached.sig === null || cached.sig === novelSig)) {
-      setCalendar(cached.cal);
+    if (cached) {
+      setCalendar(cached);
       setError(null);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setError(null);
-    loadDashboardCalendar(ym.year, ym.month, novels)
+    loadDashboardCalendar(ym.year, ym.month)
       .then((c) => {
         if (cancelled) return;
-        cache.current.set(k, { cal: c, sig: novelSig });
+        cache.current.set(k, c);
         setCalendar(c);
       })
       .catch((e) => !cancelled && setError(errorMessage(e, '캘린더를 불러오지 못했습니다.')))
@@ -60,8 +57,7 @@ export default function DashboardCalendar({ initial, today }: Props) {
     return () => {
       cancelled = true;
     };
-    // novelSig가 바뀔 때만 다시 조회하면 충분하다 (novels는 같은 서명이면 같은 내용)
-  }, [ym, novelSig]);
+  }, [ym]);
 
   const move = (delta: number) => {
     setYm(({ year, month }) => {
@@ -87,7 +83,7 @@ export default function DashboardCalendar({ initial, today }: Props) {
               </span>
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              전체 공통 일정 기준입니다. 날짜를 누르면 오른쪽에 일정과 메모가 표시됩니다.
+              전체 공통 일정 기준입니다(작품 메모 포함). 날짜를 누르면 오른쪽에 일정과 메모가 표시됩니다.
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -189,12 +185,12 @@ function DaySummaryCard({ day }: { day: CalendarDay | null }) {
         <p className="text-xs text-slate-400 py-6 text-center">캘린더에서 날짜를 선택하세요.</p>
       ) : (
         <>
-          <div className={`p-3.5 rounded-xl border ${DAY_KIND_STYLE[day.kind].cell} space-y-1.5`}>
+          <div className={`p-3.5 rounded-xl border ${dayKindStyle(day.kind, day.writable).cell} space-y-1.5`}>
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold">
                 {Number(day.date.slice(5, 7))}월 {Number(day.date.slice(8))}일 ({WEEKDAY[day.dayOfWeek]})
               </span>
-              <span className={`text-[11px] ${DAY_KIND_STYLE[day.kind].badge}`}>{day.kindLabel}</span>
+              <span className={`text-[11px] ${dayKindStyle(day.kind, day.writable).badge}`}>{day.kindLabel}</span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               {day.writable ? '집필 가능일 (일일 목표 계산에 포함)' : '휴식일 (일일 목표 계산에서 제외)'}

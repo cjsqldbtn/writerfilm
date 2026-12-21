@@ -29,9 +29,20 @@ public final class TextDiff {
         }
     }
 
-    /** HTML 원고 두 개를 {@link TextCounter#countableCodePoints(String)} 기준으로 비교한다. */
+    /** HTML 원고 두 개를 공백 포함 기준({@link TextCounter#countableCodePoints(String)})으로 비교한다. */
     public static Result diffHtml(String oldHtml, String newHtml) {
-        return diff(TextCounter.countableCodePoints(oldHtml), TextCounter.countableCodePoints(newHtml));
+        return diffHtml(oldHtml, newHtml, true);
+    }
+
+    /**
+     * HTML 원고 두 개를 회원 글자 수 기준으로 비교한다. {@link TextCounter#count(String, boolean)}와 같은 코드 포인트
+     * 배열을 쓰므로 (추가 - 삭제) = (새 글자 수 - 이전 글자 수)가 항상 성립한다.
+     *
+     * @param countSpaces true면 공백 포함, false면 공백 제외 (공백만 바꾼 수정은 집계되지 않음)
+     */
+    public static Result diffHtml(String oldHtml, String newHtml, boolean countSpaces) {
+        return diff(TextCounter.countableCodePoints(oldHtml, countSpaces),
+                TextCounter.countableCodePoints(newHtml, countSpaces));
     }
 
     /** 코드 포인트 배열 비교 */

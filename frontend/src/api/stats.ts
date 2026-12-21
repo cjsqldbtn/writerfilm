@@ -10,7 +10,26 @@ export interface WritingLogRow {
   deletedCount: number;
   /** 순증가 = 추가 - 삭제 */
   netCount: number;
+  /** 소프트 삭제된 작품의 기록이면 true (삭제된 작품의 기록도 통계에 포함된다) [N4] */
+  novelDeleted: boolean;
 }
+
+export type SummaryUnit = 'MONTH' | 'YEAR';
+
+/** 백엔드 WritingLogSummaryDto - 월/연 단위 집필 집계 한 행 [B4] */
+export interface WritingLogSummaryRow {
+  /** 'YYYY-MM'(MONTH) 또는 'YYYY'(YEAR) */
+  period: string;
+  addedCount: number;
+  deletedCount: number;
+  /** 순증가 = 추가 - 삭제 */
+  netCount: number;
+  /** 하루 추가 글자 수 합계가 하루 최소 글자 수(설정) 이상인 날 수 */
+  writingDays: number;
+}
+
+/** WritingLogSummary.MONTH_MAX_YEARS / YEAR_MAX_YEARS */
+export const SUMMARY_MAX_YEARS: Record<SummaryUnit, number> = { MONTH: 5, YEAR: 10 };
 
 /** 백엔드 HabitDayResponse - 잔디 하루 셀 */
 export interface HabitDay {
@@ -57,6 +76,13 @@ export const statsApi = {
   writingLogs: (from: string, to: string, novelId?: number | null) =>
     api
       .get<WritingLogRow[]>('/writing-logs', { params: { from, to, ...(novelId != null ? { novelId } : {}) } })
+      .then((r) => r.data),
+  /** GET /api/writing-logs/summary?unit&from&to[&novelId] - 기록 없는 기간은 0으로 채워진다 */
+  summary: (unit: SummaryUnit, from: string, to: string, novelId?: number | null) =>
+    api
+      .get<WritingLogSummaryRow[]>('/writing-logs/summary', {
+        params: { unit, from, to, ...(novelId != null ? { novelId } : {}) },
+      })
       .then((r) => r.data),
   /** GET /api/habit[?from&to] - 기본: 오늘로 끝나는 최근 365일 */
   habit: (from?: string, to?: string) =>

@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ha.writerfilm.dashboard.habit.dto.DailyTotalRow;
 import com.ha.writerfilm.dashboard.habit.dto.HabitDayResponse;
 import com.ha.writerfilm.dashboard.habit.dto.HabitResponse;
+import com.ha.writerfilm.member.settings.MemberSettingsService;
 import com.ha.writerfilm.schedule.ScheduleService;
 
 @Service
@@ -26,11 +27,14 @@ public class HabitServiceImpl implements HabitService {
 
     private final HabitMapper mapper;
     private final ScheduleService scheduleService;
+    private final MemberSettingsService settingsService;
     private final Clock clock;
 
-    public HabitServiceImpl(HabitMapper mapper, ScheduleService scheduleService, Clock clock) {
+    public HabitServiceImpl(HabitMapper mapper, ScheduleService scheduleService,
+            MemberSettingsService settingsService, Clock clock) {
         this.mapper = mapper;
         this.scheduleService = scheduleService;
+        this.settingsService = settingsService;
         this.clock = clock;
     }
 
@@ -41,7 +45,8 @@ public class HabitServiceImpl implements HabitService {
         LocalDate[] period = HabitPeriod.resolve(from, to, today);
         LocalDate start = period[0];
         LocalDate end = period[1];
-        int min = StreakCalculator.DEFAULT_MIN_DAILY_COUNT;
+        // 스트릭 집필일 기준량은 회원 설정(MIN_DAILY_COUNT)
+        int min = settingsService.get(memberId).minDailyCount();
 
         LocalDate carryStart = start.minusDays(CARRY_DAYS);
         LocalDate streakStart = today.minusDays(STREAK_LOOKBACK_DAYS);
@@ -79,17 +84,17 @@ public class HabitServiceImpl implements HabitService {
         for (DailyTotalRow row : mapper.selectDailyTotals(memberId, from, to.plusDays(1))) {
             amounts.put(row.getDate(), new DailyAmount(nz(row.getAddedCount()), nz(row.getDeletedCount())));
         }
-        Set<LocalDate> globalRest = activeNovelIds.isEmpty() ? restOf(null, from, to) : Set.of();
+        Set<LocalDate> globalRest = activeNovelIds.isEmpty() ? restOf(memberId, null, from, to) : Set.of();
         List<Set<LocalDate>> perNovelRest = new ArrayList<>();
         for (Long novelId : activeNovelIds) {
-            perNovelRest.add(restOf(novelId, from, to));
+            perNovelRest.add(restOf(memberId, novelId, from, to));
         }
         restDays.addAll(HabitRestDays.combine(globalRest, perNovelRest));
     }
 
-    private Set<LocalDate> restOf(Long novelIdOrNull, LocalDate from, LocalDate to) {
+    private Set<LocalDate> restOf(Long memberId, Long novelIdOrNull, LocalDate from, LocalDate to) {
         Set<LocalDate> rest = new HashSet<>();
-        scheduleService.resolveRange(novelIdOrNull, from, to).forEach((date, status) -> {
+        scheduleService.resolveRange(memberId, novelIdOrNull, from, to).forEach((date, status) -> {
             if (!status.writable()) {
                 rest.add(date);
             }

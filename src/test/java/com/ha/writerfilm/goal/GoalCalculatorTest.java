@@ -6,8 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+
+import com.ha.writerfilm.schedule.engine.DayKind;
+import com.ha.writerfilm.schedule.engine.DayStatus;
 
 class GoalCalculatorTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 25);
@@ -150,10 +155,63 @@ class GoalCalculatorTest {
         assertFalse(c.todayGoalAchieved());
     }
 
+    /** today부터 연속 날짜, writable[i]가 i번째 날 집필 가능 여부 */
+    private static Map<LocalDate, DayStatus> days(boolean... writable) {
+        Map<LocalDate, DayStatus> m = new LinkedHashMap<>();
+        for (int i = 0; i < writable.length; i++) {
+            LocalDate d = TODAY.plusDays(i);
+            m.put(d, new DayStatus(d, d.getDayOfWeek().getValue(), writable[i],
+                    writable[i] ? DayKind.WRITING_DAY : DayKind.WEEKEND_REST, null, null, false, false));
+        }
+        return m;
+    }
+
+    @Test
+    void 마감일_포함_설정이면_마감일까지_센다() {
+        LocalDate deadline = TODAY.plusDays(3);
+        assertEquals(deadline, GoalCalculator.lastWritableDay(deadline, true));
+        assertEquals(4, GoalCalculator.countWritableDays(days(true, true, true, true),
+                GoalCalculator.lastWritableDay(deadline, true)));
+    }
+
+    @Test
+    void 마감일_제외_설정이면_마감일_전날까지_센다() {
+        LocalDate deadline = TODAY.plusDays(3);
+        assertEquals(TODAY.plusDays(2), GoalCalculator.lastWritableDay(deadline, false));
+        assertEquals(2, GoalCalculator.countWritableDays(days(true, false, true, true),
+                GoalCalculator.lastWritableDay(deadline, false)));
+        // 달력상 남은 날짜/D-Day는 마감일 기준 그대로
+        GoalCalculation c = GoalCalculator.calculate(1_000, 0, 0, deadline, TODAY, 2, true);
+        assertEquals(4, c.calendarDaysLeft());
+        assertEquals(3L, c.dDay());
+        assertEquals(2, c.writableDaysLeft());
+        assertEquals(500L, c.dailyTarget());
+    }
+
+    @Test
+    void 오늘이_마감일이고_마감일_제외면_집필_일정_없음() {
+        int writable = GoalCalculator.countWritableDays(days(true), GoalCalculator.lastWritableDay(TODAY, false));
+        assertEquals(0, writable);
+        GoalCalculation c = GoalCalculator.calculate(1_000, 0, 0, TODAY, TODAY, writable, true);
+        assertEquals(GoalStatus.NO_SCHEDULE, c.status());
+        assertEquals(0L, c.dDay());
+        assertEquals(1, c.calendarDaysLeft());
+        assertNull(c.dailyTarget());
+    }
+
     @Test
     void 집필_가능일이_달력_일수를_넘지_않는다() {
         GoalCalculation c = GoalCalculator.calculate(100, 0, 0, TODAY.plusDays(1), TODAY, 99, true);
         assertEquals(2, c.writableDaysLeft());
+        assertEquals(0, c.restDaysLeft());
+    }
+
+    @Test
+    void 마감일_제외_설정이면_마감일은_휴식일_수에서_빠진다() {
+        // 오늘~마감 10일, 마감일 제외 시 집필 가능 9일이면 휴식일 0
+        GoalCalculation c = GoalCalculator.calculate(100_000, 10_000, 0, TODAY.plusDays(9), TODAY, 9, true, false);
+        assertEquals(10, c.calendarDaysLeft());
+        assertEquals(9, c.writableDaysLeft());
         assertEquals(0, c.restDaysLeft());
     }
 }

@@ -15,32 +15,60 @@
 		<result property="updatedAt" column="UPDATED_AT"/>
 	</resultMap>
 
+	<!-- 소프트 삭제(IS_DELETED=1)된 작품은 잠그지 않고 NULL을 반환한다 -->
 	<select id="lockNovel" resultType="long">
-		SELECT NOVEL_ID FROM NOVEL WHERE NOVEL_ID = #{novelId} FOR UPDATE
+		SELECT NOVEL_ID FROM NOVEL WHERE NOVEL_ID = #{novelId} AND IS_DELETED = 0 FOR UPDATE
 	</select>
 
+	<!-- 아래 조회는 모두 삭제되지 않은 작품(IS_DELETED = 0)의 회차만 반환한다 [N4] -->
 	<select id="findByNovelId" resultType="com.ha.writerfilm.chapter.dto.ChapterSummaryDto">
-		SELECT CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, WORD_COUNT, UPDATED_AT
-		  FROM CHAPTER
-		 WHERE NOVEL_ID = #{novelId}
-		 ORDER BY CHAPTER_NO
+		SELECT c.CHAPTER_ID, c.NOVEL_ID, c.CHAPTER_NO, c.TITLE, c.WORD_COUNT, c.UPDATED_AT
+		  FROM CHAPTER c
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE c.NOVEL_ID = #{novelId}
+		 ORDER BY c.CHAPTER_NO
 	</select>
 
 	<select id="findIdsByNovelId" resultType="long">
-		SELECT CHAPTER_ID FROM CHAPTER WHERE NOVEL_ID = #{novelId}
+		SELECT c.CHAPTER_ID
+		  FROM CHAPTER c
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE c.NOVEL_ID = #{novelId}
 	</select>
 
 	<select id="findSummaryById" resultType="com.ha.writerfilm.chapter.dto.ChapterSummaryDto">
-		SELECT CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, WORD_COUNT, UPDATED_AT
-		  FROM CHAPTER
-		 WHERE CHAPTER_ID = #{chapterId}
+		SELECT c.CHAPTER_ID, c.NOVEL_ID, c.CHAPTER_NO, c.TITLE, c.WORD_COUNT, c.UPDATED_AT
+		  FROM CHAPTER c
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE c.CHAPTER_ID = #{chapterId}
 	</select>
 
 	<select id="findDetailById" resultMap="chapterDetailMap">
+		SELECT c.CHAPTER_ID, c.NOVEL_ID, c.CHAPTER_NO, c.TITLE, c.CONTENT, c.WORD_COUNT, c.UPDATED_AT
+		  FROM CHAPTER c
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE c.CHAPTER_ID = #{chapterId}
+	</select>
+
+	<!-- 글자 수 기준 변경 시 재계산 대상: 회원의 모든 회차 (삭제된 작품 포함) -->
+	<select id="findAllIdsByMember" resultType="long">
+		SELECT c.CHAPTER_ID
+		  FROM CHAPTER c
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
+		 ORDER BY c.CHAPTER_ID
+	</select>
+
+	<select id="findContentForRecount" resultMap="chapterDetailMap">
 		SELECT CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, CONTENT, WORD_COUNT, UPDATED_AT
 		  FROM CHAPTER
 		 WHERE CHAPTER_ID = #{chapterId}
 	</select>
+
+	<!-- 글자 수만 갱신: 본문이 바뀌지 않았으므로 자동 저장 수정 토큰(UPDATED_AT)은 그대로 둔다 -->
+	<update id="updateWordCountOnly">
+		UPDATE CHAPTER SET WORD_COUNT = #{wordCount} WHERE CHAPTER_ID = #{chapterId}
+	</update>
 
 	<select id="nextChapterNo" resultType="int">
 		SELECT NVL(MAX(CHAPTER_NO), 0) + 1 FROM CHAPTER WHERE NOVEL_ID = #{novelId}

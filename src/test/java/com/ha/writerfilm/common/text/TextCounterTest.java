@@ -66,4 +66,21 @@ class TextCounterTest {
     void withoutSpacesExcludesTabsAndNbsp() {
         assertEquals(2, TextCounter.countWithoutSpaces("a\t&nbsp; \u3000b"));
     }
+
+    @Test
+    void countFollowsSpaceSetting() {
+        String html = "<p>가 나&nbsp;다</p><p>\tab c</p>";
+        assertEquals(TextCounter.countWithSpaces(html), TextCounter.count(html, true));
+        assertEquals(TextCounter.countWithoutSpaces(html), TextCounter.count(html, false));
+        assertEquals(10, TextCounter.count(html, true)); // 탭은 공백 포함 기준에서 센다
+        assertEquals(6, TextCounter.count(html, false));
+    }
+
+    @Test
+    void countableCodePointsLengthMatchesCount() {
+        String html = "<p>a b\u3000c</p><br>d";
+        assertEquals(TextCounter.count(html, true), TextCounter.countableCodePoints(html, true).length);
+        assertEquals(TextCounter.count(html, false), TextCounter.countableCodePoints(html, false).length);
+        assertEquals(0, TextCounter.count(null, false));
+    }
 }

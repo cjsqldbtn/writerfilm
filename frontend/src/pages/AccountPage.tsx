@@ -1,8 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
-import { KeyRound, Loader2, LogOut, Save, UserCircle2, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { KeyRound, Loader2, LogOut, RefreshCw, Save, Target, UserCircle2, type LucideIcon } from 'lucide-react';
 import { authApi } from '../api/auth';
 import { errorMessage } from '../api/client';
+import {
+  MIN_DAILY_COUNT_MAX, MIN_DAILY_COUNT_MIN, settingsApi, type MemberSettings,
+} from '../api/settings';
 import { useAuth } from '../auth/AuthContext';
+import { useNovels } from '../auth/NovelContext';
 import Field, { FormAlert } from '../components/auth/Field';
 import { PEN_NAME_MAX, validatePassword, validatePenName } from '../components/auth/validation';
 
@@ -115,6 +119,8 @@ export default function AccountPage() {
         </form>
       </Card>
 
+      <WritingSettingsCard />
+
       <Card icon={KeyRound} title="비밀번호 변경" desc="새 비밀번호는 8자 이상이어야 합니다.">
         <form onSubmit={changePassword} className="space-y-3" noValidate>
           {pwMsg && <FormAlert kind={pwMsg.kind}>{pwMsg.text}</FormAlert>}
@@ -155,5 +161,170 @@ export default function AccountPage() {
         </button>
       </section>
     </div>
+  );
+}
+
+type BoolKey = 'countSpaces' | 'includeDeadlineDay' | 'excludeWeekends';
+
+const TOGGLES: { key: BoolKey; label: string; desc: string }[] = [
+  {
+    key: 'countSpaces',
+    label: '공백 포함 글자 수 계산',
+    desc: '켜면 띄어쓰기·줄바꿈을 포함해 글자 수를 셉니다. 변경하면 전체 원고의 글자 수를 다시 계산합니다.',
+  },
+  {
+    key: 'includeDeadlineDay',
+    label: '마감일 당일을 집필 가능일에 포함',
+    desc: '켜면 마감일 당일도 일일 목표 계산의 집필 가능일로 셉니다. 끄면 마감 전날까지 완료하도록 계산합니다.',
+  },
+  {
+    key: 'excludeWeekends',
+    label: '주말 제외',
+    desc: '토·일을 휴식일로 처리합니다(일정에 별도로 등록한 집필일은 예외). 변경해도 지난 날짜의 일정은 현재 상태로 고정됩니다.',
+  },
+];
+
+/** 집필 목표 및 스트릭 기준 (GET/PUT /api/members/me/settings) */
+function WritingSettingsCard() {
+  const { reload: reloadNovels } = useNovels();
+  const [saved, setSaved] = useState<MemberSettings | null>(null);
+  const [minDaily, setMinDaily] = useState('');
+  const [flags, setFlags] = useState<Record<BoolKey, boolean>>({
+    countSpaces: true,
+    includeDeadlineDay: true,
+    excludeWeekends: false,
+  });
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+
+  const apply = (s: MemberSettings) => {
+    setSaved(s);
+    setMinDaily(String(s.minDailyCount));
+    setFlags({ countSpaces: s.countSpaces, includeDeadlineDay: s.includeDeadlineDay, excludeWeekends: s.excludeWeekends });
+  };
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      apply(await settingsApi.get());
+    } catch (err) {
+      setLoadError(errorMessage(err, '집필 설정을 불러오지 못했습니다.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const minDailyTrim = minDaily.trim();
+  const changed =
+    saved != null &&
+    (minDailyTrim !== String(saved.minDailyCount) ||
+      flags.countSpaces !== saved.countSpaces ||
+      flags.includeDeadlineDay !== saved.includeDeadlineDay ||
+      flags.excludeWeekends !== saved.excludeWeekends);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!saved) return;
+    if (!/^\d+$/.test(minDailyTrim)) {
+      return setMsg({ kind: 'error', text: '하루 최소 글자 수는 0 이상의 정수로 입력해 주세요.' });
+    }
+    const value = Number(minDailyTrim);
+    if (value < MIN_DAILY_COUNT_MIN || value > MIN_DAILY_COUNT_MAX) {
+      return setMsg({
+        kind: 'error',
+        text: `하루 최소 글자 수는 ${MIN_DAILY_COUNT_MIN} ~ ${MIN_DAILY_COUNT_MAX.toLocaleString('ko-KR')}자 사이여야 합니다.`,
+      });
+    }
+    const spacesChanged = flags.countSpaces !== saved.countSpaces;
+    const weekendChanged = flags.excludeWeekends !== saved.excludeWeekends;
+    const notes: string[] = [];
+    if (spacesChanged) notes.push('- 글자 수 기준이 바뀌어 전체 원고의 글자 수를 다시 계산합니다.');
+    if (weekendChanged) notes.push('- 지난 날짜의 일정은 현재 상태로 고정되고, 오늘 이후 일정에만 적용됩니다.');
+    if (notes.length > 0 && !window.confirm(`설정을 저장할까요?\n\n${notes.join('\n')}`)) return;
+
+    setBusy(true);
+    setMsg(null);
+    try {
+      const updated = await settingsApi.update({ minDailyCount: value, ...flags });
+      apply(updated);
+      setMsg({
+        kind: 'success',
+        text: spacesChanged ? '설정을 저장하고 전체 원고 글자 수를 다시 계산했습니다.' : '집필 설정을 저장했습니다.',
+      });
+      // 글자 수·일정 기준이 바뀌면 작품 진행률도 달라진다
+      if (spacesChanged || weekendChanged || flags.includeDeadlineDay !== saved.includeDeadlineDay) {
+        reloadNovels().catch(() => undefined);
+      }
+    } catch (err) {
+      setMsg({ kind: 'error', text: errorMessage(err, '집필 설정을 저장하지 못했습니다.') });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card icon={Target} title="집필 목표 및 스트릭 기준" desc="일일 목표 계산, 글자 수 집계, 스트릭 판정에 쓰이는 기준입니다.">
+      {loading ? (
+        <div className="py-6 flex justify-center text-slate-400">
+          <Loader2 className="w-5 h-5 animate-spin" />
+        </div>
+      ) : loadError || !saved ? (
+        <div className="py-4 text-center space-y-2">
+          <p className="text-xs text-rose-600 dark:text-rose-400">{loadError ?? '집필 설정을 불러오지 못했습니다.'}</p>
+          <button
+            type="button"
+            onClick={load}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> 다시 시도
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={save} className="space-y-4" noValidate>
+          {msg && <FormAlert kind={msg.kind}>{msg.text}</FormAlert>}
+          <Field
+            id="settings-min-daily" label="하루 최소 글자 수 (스트릭 인정 기준)" type="number" inputMode="numeric"
+            min={MIN_DAILY_COUNT_MIN} max={MIN_DAILY_COUNT_MAX} step={1}
+            value={minDaily} onChange={(e) => setMinDaily(e.target.value)} disabled={busy}
+            hint={`하루에 추가한 글자 수가 이 값 이상이면 집필일로 인정해 스트릭이 이어집니다. (${MIN_DAILY_COUNT_MIN} ~ ${MIN_DAILY_COUNT_MAX.toLocaleString('ko-KR')}자)`}
+          />
+          <div className="space-y-2">
+            {TOGGLES.map((t) => (
+              <label
+                key={t.key}
+                htmlFor={`settings-${t.key}`}
+                className="flex items-start gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer"
+              >
+                <input
+                  id={`settings-${t.key}`}
+                  type="checkbox"
+                  className="mt-0.5 w-4 h-4 accent-indigo-600 shrink-0"
+                  checked={flags[t.key]}
+                  disabled={busy}
+                  onChange={(e) => setFlags((f) => ({ ...f, [t.key]: e.target.checked }))}
+                />
+                <span>
+                  <span className="block text-xs font-semibold">{t.label}</span>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t.desc}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="flex justify-end">
+            <button type="submit" className={primaryBtn} disabled={busy || !changed}>
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              설정 저장
+            </button>
+          </div>
+        </form>
+      )}
+    </Card>
   );
 }

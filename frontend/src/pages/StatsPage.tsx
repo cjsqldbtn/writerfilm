@@ -7,6 +7,7 @@ import { num, ymd } from '../lib/format';
 import { ProgressBar } from '../components/dashboard/Card';
 import WritingBarChart, { type BarDatum } from '../components/habit/WritingBarChart';
 import HabitSection from '../components/habit/HabitSection';
+import PeriodSummarySection from '../components/stats/PeriodSummarySection';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -149,9 +150,10 @@ export default function StatsPage() {
 
   // 작품별 작성량
   const byNovel = useMemo(() => {
-    const map = new Map<number, { novelId: number; title: string; added: number; deleted: number }>();
+    const map = new Map<number, { novelId: number; title: string; novelDeleted: boolean; added: number; deleted: number }>();
     for (const r of list) {
-      const v = map.get(r.novelId) ?? { novelId: r.novelId, title: r.novelTitle, added: 0, deleted: 0 };
+      const v =
+        map.get(r.novelId) ?? { novelId: r.novelId, title: r.novelTitle, novelDeleted: r.novelDeleted, added: 0, deleted: 0 };
       v.added += r.addedCount;
       v.deleted += r.deletedCount;
       map.set(r.novelId, v);
@@ -281,7 +283,10 @@ export default function StatsPage() {
                   {byNovel.map((n) => (
                     <li key={n.novelId} className="space-y-1">
                       <div className="flex justify-between gap-2 text-xs">
-                        <span className="font-semibold truncate">{n.title}</span>
+                        <span className="font-semibold truncate">
+                          {n.title}
+                          {n.novelDeleted && <DeletedBadge />}
+                        </span>
                         <span className="shrink-0 text-slate-500 dark:text-slate-400">
                           <span className="text-emerald-600 dark:text-emerald-400">+{num(n.added)}</span> /{' '}
                           <span className="text-rose-500">-{num(n.deleted)}</span> ·{' '}
@@ -345,7 +350,10 @@ export default function StatsPage() {
                     {sortedRows.map((r) => (
                       <tr key={`${r.date}-${r.novelId}`}>
                         <td className="py-3 font-semibold whitespace-nowrap">{r.date}</td>
-                        <td className="py-3 pr-2">{r.novelTitle}</td>
+                        <td className={`py-3 pr-2 ${r.novelDeleted ? 'text-slate-400 dark:text-slate-500' : ''}`}>
+                          {r.novelTitle}
+                          {r.novelDeleted && <DeletedBadge />}
+                        </td>
                         <td className="py-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap">
                           +{num(r.addedCount)}자
                         </td>
@@ -373,8 +381,25 @@ export default function StatsPage() {
         </div>
       )}
 
+      <PeriodSummarySection
+        novelId={novelId}
+        novelTitle={novelId == null ? undefined : novels.find((n) => n.novelId === novelId)?.title}
+      />
+
       <HabitSection />
     </div>
+  );
+}
+
+/** 소프트 삭제된 작품의 기록 표시 (기록은 통계에 계속 포함된다) */
+function DeletedBadge() {
+  return (
+    <span
+      className="ml-1.5 inline-block align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 whitespace-nowrap"
+      title="삭제된 작품의 기록입니다. 집필 기록은 통계에 그대로 포함됩니다."
+    >
+      삭제된 작품
+    </span>
   );
 }
 

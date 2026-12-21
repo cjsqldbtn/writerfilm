@@ -2,6 +2,7 @@ package com.ha.writerfilm.common.exception;
 
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -33,6 +34,15 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class })
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception e) {
         return build(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    /**
+     * 유니크 인덱스 위반 (TODO N6). 서비스의 중복 검사를 동시 요청이 함께 통과한 경우 DB가 막는다.
+     */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicate(DuplicateKeyException e) {
+        log.warn("유니크 제약 위반: {}", e.getMostSpecificCause().getMessage());
+        return build(HttpStatus.CONFLICT, "같은 항목이 동시에 저장되었습니다. 새로고침 후 다시 시도해 주세요.");
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message) {

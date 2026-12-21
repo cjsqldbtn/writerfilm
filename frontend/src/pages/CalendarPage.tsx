@@ -8,10 +8,11 @@ import DayPanel from '../components/calendar/DayPanel';
 import MonthGrid from '../components/calendar/MonthGrid';
 import RangeRestForm from '../components/calendar/RangeRestForm';
 import RegularRestPanel from '../components/calendar/RegularRestPanel';
-import { btnGhost, card, ErrorText, KIND_STYLE } from '../components/calendar/ui';
+import { btnGhost, card, ErrorText, KIND_ORDER, KIND_STYLE } from '../components/calendar/ui';
 
 type ViewScope = 'GLOBAL' | 'NOVEL';
 const SCOPE_KEY = 'writerfilm.calendarScope';
+const NOVEL_MEMOS_KEY = 'writerfilm.calendarIncludeNovelMemos';
 
 export default function CalendarPage() {
   const { selected } = useNovels();
@@ -22,12 +23,19 @@ export default function CalendarPage() {
   const scope: ViewScope = scopePref === 'NOVEL' && selected ? 'NOVEL' : 'GLOBAL';
   const novelId = scope === 'NOVEL' && selected ? selected.novelId : null;
   const scopeName = scope === 'GLOBAL' ? '전체 작품 공통' : `현재 작품 전용 (${selected?.title ?? ''})`;
+  // 전체 공통 보기에서 작품별 메모도 함께 볼지 (기본: 함께 보기)
+  const [includeNovelMemosPref, setIncludeNovelMemosPref] = useState(
+    () => localStorage.getItem(NOVEL_MEMOS_KEY) !== 'false',
+  );
+  const includeNovelMemos = scope === 'GLOBAL' && includeNovelMemosPref;
 
   const [ym, setYm] = useState(() => {
     const d = new Date();
     return { year: d.getFullYear(), month: d.getMonth() + 1 };
   });
   const [data, setData] = useState<CalendarResponse | null>(null);
+  /** data를 받아온 요청의 includeNovelMemos 값 (토글 직후 이전 데이터를 보여주지 않기 위함) */
+  const [dataWithNovelMemos, setDataWithNovelMemos] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(today);
@@ -37,9 +45,10 @@ export default function CalendarPage() {
     const id = ++requestId.current;
     setLoading(true);
     try {
-      const res = await scheduleApi.calendar(ym.year, ym.month, novelId);
+      const res = await scheduleApi.calendar(ym.year, ym.month, novelId, includeNovelMemos);
       if (id !== requestId.current) return;
       setData(res);
+      setDataWithNovelMemos(includeNovelMemos);
       setError(null);
     } catch (e) {
       if (id !== requestId.current) return;
@@ -47,7 +56,7 @@ export default function CalendarPage() {
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [ym.year, ym.month, novelId]);
+  }, [ym.year, ym.month, novelId, includeNovelMemos]);
 
   useEffect(() => {
     void load();
@@ -56,6 +65,11 @@ export default function CalendarPage() {
   const changeScope = (s: ViewScope) => {
     setScopePref(s);
     localStorage.setItem(SCOPE_KEY, s);
+  };
+
+  const toggleNovelMemos = (v: boolean) => {
+    setIncludeNovelMemosPref(v);
+    localStorage.setItem(NOVEL_MEMOS_KEY, String(v));
   };
 
   const moveMonth = (delta: number) => {
@@ -73,7 +87,12 @@ export default function CalendarPage() {
     setSelectedDate(today);
   };
 
-  const isCurrentData = data != null && data.year === ym.year && data.month === ym.month && data.novelId === novelId;
+  const isCurrentData =
+    data != null &&
+    data.year === ym.year &&
+    data.month === ym.month &&
+    data.novelId === novelId &&
+    dataWithNovelMemos === includeNovelMemos;
   const days = isCurrentData ? data.days : [];
   const selectedDay = days.find((d) => d.date === selectedDate) ?? null;
   const conflictCount = days.filter((d) => d.conflict).length;
@@ -140,7 +159,7 @@ export default function CalendarPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] mb-3">
-            {(['WRITING_DAY', 'REGULAR_REST', 'ONE_TIME_REST', 'EXCEPTION_WORK'] as const).map((k) => (
+            {KIND_ORDER.map((k) => (
               <span key={k} className={`inline-flex items-center px-2 py-0.5 rounded font-semibold ${KIND_STYLE[k].badge}`}>
                 {KIND_STYLE[k].label}
               </span>
@@ -151,6 +170,17 @@ export default function CalendarPage() {
             <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
               <StickyNote className="w-3 h-3 text-amber-500" /> 메모
             </span>
+            {scope === 'GLOBAL' && (
+              <label className="ml-auto inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  className="accent-indigo-600"
+                  checked={includeNovelMemosPref}
+                  onChange={(e) => toggleNovelMemos(e.target.checked)}
+                />
+                작품별 메모도 보기
+              </label>
+            )}
           </div>
 
           {error && !isCurrentData ? (
@@ -192,6 +222,7 @@ export default function CalendarPage() {
               day={selectedDay}
               novelId={novelId}
               novelTitle={scope === 'NOVEL' ? selected?.title ?? null : null}
+              showMemoNovelTitle={includeNovelMemos}
               onChanged={load}
               onClose={() => setSelectedDate(null)}
             />

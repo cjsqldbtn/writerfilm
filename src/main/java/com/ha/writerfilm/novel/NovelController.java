@@ -5,15 +5,18 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ha.writerfilm.common.security.SecurityUtil;
+import com.ha.writerfilm.novel.dto.NovelDeleteConflictResponse;
 import com.ha.writerfilm.novel.dto.NovelDto;
 import com.ha.writerfilm.novel.dto.NovelRequest;
 
@@ -50,9 +53,19 @@ public class NovelController {
         return novelService.updateNovel(SecurityUtil.currentMemberId(), novelId, request);
     }
 
+    /**
+     * 작품 삭제 (소프트 삭제). 출판 계약이 있으면 confirm=true 없이는 409(code=CONTRACTS_EXIST, contracts 포함).
+     */
     @DeleteMapping("/{novelId}")
-    public ResponseEntity<Void> delete(@PathVariable("novelId") Long novelId) {
-        novelService.deleteNovel(SecurityUtil.currentMemberId(), novelId);
+    public ResponseEntity<Void> delete(@PathVariable("novelId") Long novelId,
+            @RequestParam(name = "confirm", defaultValue = "false") boolean confirm) {
+        novelService.deleteNovel(SecurityUtil.currentMemberId(), novelId, confirm);
         return ResponseEntity.noContent().build();
+    }
+
+    @ExceptionHandler(NovelContractsExistException.class)
+    public ResponseEntity<NovelDeleteConflictResponse> handleContractsExist(NovelContractsExistException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new NovelDeleteConflictResponse(
+                HttpStatus.CONFLICT.value(), e.getMessage(), NovelContractsExistException.CODE, e.getContracts()));
     }
 }

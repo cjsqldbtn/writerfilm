@@ -4,9 +4,9 @@
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ha.writerfilm.common.security.NovelAccessMapper">
 	<select id="existsNovel" resultType="int">
-		SELECT COUNT(*) FROM NOVEL WHERE NOVEL_ID = #{novelId}
+		SELECT COUNT(*) FROM NOVEL WHERE NOVEL_ID = #{novelId} AND IS_DELETED = 0
 	</select>
 	<select id="isNovelOwner" resultType="int">
-		SELECT COUNT(*) FROM NOVEL WHERE NOVEL_ID = #{novelId} AND MEMBER_ID = #{memberId}
+		SELECT COUNT(*) FROM NOVEL WHERE NOVEL_ID = #{novelId} AND MEMBER_ID = #{memberId} AND IS_DELETED = 0
 	</select>
 </mapper>

@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * <li>주요 엔티티(&amp;nbsp; &amp;amp; &amp;lt; &amp;gt; &amp;quot; &amp;#39; 및 숫자 엔티티)를 디코딩한다.</li>
  * <li>글자 수는 유니코드 코드 포인트 기준이며 줄바꿈은 세지 않는다.</li>
  * </ul>
- * 공백 포함/제외 설정 테이블이 없으므로 기본값은 공백 포함({@link #countWithSpaces(String)})이다.
+ * 공백 포함/제외는 회원 설정(MEMBER.COUNT_SPACES)을 따르며({@link #count(String, boolean)}), 기본값은 공백 포함이다.
  */
 public final class TextCounter {
 
@@ -51,26 +51,41 @@ public final class TextCounter {
         return countableCodePoints(html).length;
     }
 
-    /** 공백 제외 글자 수 (줄바꿈 및 모든 공백 문자 제외). 추후 설정 기능용. */
+    /** 공백 제외 글자 수 (줄바꿈 및 모든 공백 문자 제외). */
     public static int countWithoutSpaces(String html) {
-        String plain = toPlainText(html);
-        int count = 0;
-        for (int i = 0; i < plain.length();) {
-            int cp = plain.codePointAt(i);
-            if (!Character.isWhitespace(cp) && !Character.isSpaceChar(cp)) {
-                count++;
-            }
-            i += Character.charCount(cp);
-        }
-        return count;
+        return countableCodePoints(html, false).length;
     }
 
     /**
-     * 글자 수 계산 대상 코드 포인트 배열 (평문에서 줄바꿈만 제거).
+     * 회원 설정(MEMBER.COUNT_SPACES)에 따른 글자 수.
+     *
+     * @param countSpaces true면 공백 포함, false면 공백 제외 (줄바꿈은 항상 제외)
+     */
+    public static int count(String html, boolean countSpaces) {
+        return countableCodePoints(html, countSpaces).length;
+    }
+
+    /**
+     * 글자 수 계산 대상 코드 포인트 배열 (공백 포함 기준: 평문에서 줄바꿈만 제거).
      * 집필 로그 추가/삭제량 계산({@link TextDiff})도 이 배열을 기준으로 해 글자 수와 일관성을 유지한다.
      */
     public static int[] countableCodePoints(String html) {
-        return toPlainText(html).codePoints().filter(cp -> cp != '\n').toArray();
+        return countableCodePoints(html, true);
+    }
+
+    /**
+     * 글자 수 계산 대상 코드 포인트 배열. 배열 길이가 곧 {@link #count(String, boolean)} 값이다.
+     *
+     * @param countSpaces true면 줄바꿈만 제거, false면 줄바꿈과 모든 공백 문자(탭, nbsp, 전각 공백 등)를 제거
+     */
+    public static int[] countableCodePoints(String html, boolean countSpaces) {
+        return toPlainText(html).codePoints()
+                .filter(cp -> countSpaces ? cp != '\n' : !isSpace(cp))
+                .toArray();
+    }
+
+    private static boolean isSpace(int cp) {
+        return Character.isWhitespace(cp) || Character.isSpaceChar(cp);
     }
 
     private static String decodeEntities(String s) {

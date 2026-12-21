@@ -122,4 +122,31 @@ class TextDiffTest {
         }
         return dp[a.length][b.length];
     }
+
+    @Test
+    void defaultBasisIsWithSpaces() {
+        assertEquals(TextDiff.diffHtml("<p>ab</p>", "<p>a b</p>", true), diff("<p>ab</p>", "<p>a b</p>"));
+    }
+
+    @Test
+    void withoutSpacesIgnoresWhitespaceOnlyEdits() {
+        assertTrue(TextDiff.diffHtml("<p>abc</p>", "<p>a b&nbsp;c</p>", false).isEmpty());
+        assertEquals(new TextDiff.Result(2, 0), TextDiff.diffHtml("<p>abc</p>", "<p>a b&nbsp;c</p>", true));
+    }
+
+    @Test
+    void withoutSpacesCountsOnlyVisibleCharacters() {
+        // "오늘 비" -> "오늘 많은 눈": 공백 제외 기준 삭제 1(비), 추가 3(많은눈)
+        assertEquals(new TextDiff.Result(3, 1), TextDiff.diffHtml("<p>오늘 비</p>", "<p>오늘 많은 눈</p>", false));
+    }
+
+    @Test
+    void netEqualsCountDifferenceForBothBases() {
+        String a = "<p>오늘은 비가 왔다.</p><p>우산을  챙겼다.</p>";
+        String b = "<p>오늘은 눈이 많이\t왔다.</p><p>우산 대신 모자를 챙겼다!</p>";
+        for (boolean spaces : new boolean[] { true, false }) {
+            TextDiff.Result r = TextDiff.diffHtml(a, b, spaces);
+            assertEquals(TextCounter.count(b, spaces) - TextCounter.count(a, spaces), r.added() - r.deleted());
+        }
+    }
 }

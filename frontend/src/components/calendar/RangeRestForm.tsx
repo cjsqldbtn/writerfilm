@@ -47,7 +47,9 @@ export default function RangeRestForm({ novelId, scopeName, defaultDate, onChang
         novelId, startDate: start, endDate: end, dayType: 'REST',
         reason: reasonOf('REST', fields), memo: blankToNull(fields.memo),
       });
-      setDone(`${created.length}일의 휴식을 등록했습니다.`);
+      setDone(
+        `${created.length}일의 휴식을 하나의 기간으로 등록했습니다. 달력에서 날짜를 눌러 '기간 전체 삭제'로 한 번에 지울 수 있습니다.`,
+      );
       setFields(emptyFields('REST'));
       await onChanged();
     } catch (err) {

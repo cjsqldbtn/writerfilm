@@ -18,4 +18,6 @@ public class WritingLogRowDto {
     private Long deletedCount;
     /** 순증가 = 추가 - 삭제 */
     private Long netCount;
+    /** 소프트 삭제된 작품의 기록이면 true [N4] (삭제된 작품의 기록도 통계에 포함된다) */
+    private boolean novelDeleted;
 }

@@ -6,8 +6,10 @@ import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import com.ha.writerfilm.novel.dto.NovelContractDto;
 import com.ha.writerfilm.novel.dto.NovelDto;
 
+/** 모든 조회/수정은 삭제되지 않은 작품(IS_DELETED = 0)만 대상으로 한다 [N4] */
 @Mapper
 public interface NovelMapper {
     List<NovelDto> findByMemberId(@Param("memberId") Long memberId);
@@ -20,5 +22,9 @@ public interface NovelMapper {
             @Param("targetWordCount") Long targetWordCount, @Param("deadline") LocalDate deadline,
             @Param("status") String status);
 
-    int delete(@Param("novelId") Long novelId);
+    /** 소프트 삭제 (IS_DELETED=1, DELETED_AT=SYSTIMESTAMP). 이미 삭제되었으면 0 */
+    int softDelete(@Param("novelId") Long novelId);
+
+    /** 작품의 출판 계약 목록 (출판사명 포함) */
+    List<NovelContractDto> findContracts(@Param("novelId") Long novelId);
 }

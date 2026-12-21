@@ -10,7 +10,8 @@
 		<result property="deletedCount" column="DELETED_COUNT"/>
 	</resultMap>
 
-	<!-- 잔디는 총 추가 글자 수 기준(설계서 5.7). 인덱스 활용을 위해 [from, toExclusive) 범위 조건 -->
+	<!-- 잔디는 총 추가 글자 수 기준(설계서 5.7). 삭제된 작품(IS_DELETED = 1)의 로그도 포함한다(N4).
+	     인덱스 활용을 위해 [from, toExclusive) 범위 조건 -->
 	<select id="selectDailyTotals" resultMap="dailyTotalMap">
 		SELECT TRUNC(l.WRITING_DATE) AS LOG_DATE,
 		       SUM(l.ADDED_COUNT) AS ADDED_COUNT,
@@ -24,11 +25,12 @@
 		 ORDER BY LOG_DATE
 	</select>
 
-	<!-- 휴식일 판정 대상 작품: 기획 중/집필 중 (휴재·완결 작품 제외) -->
+	<!-- 휴식일 판정 대상 작품: 기획 중/집필 중 (휴재·완결·삭제된 작품 제외) -->
 	<select id="selectActiveNovelIds" resultType="java.lang.Long">
 		SELECT n.NOVEL_ID
 		  FROM NOVEL n
 		 WHERE n.MEMBER_ID = #{memberId}
+		   AND n.IS_DELETED = 0
 		   AND n.STATUS IN ('PLANNING', 'WRITING')
 		 ORDER BY n.NOVEL_ID
 	</select>

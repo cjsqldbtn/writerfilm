@@ -4,7 +4,7 @@
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ha.writerfilm.goal.GoalMapper">
 
-	<!-- 작품별 현재 글자 수(SUM CHAPTER.WORD_COUNT) + 오늘 추가/삭제량(SUM WRITING_LOG)을 한 번에 집계 -->
+	<!-- 삭제된 작품(IS_DELETED = 1)은 제외 (N4). 작품별 현재 글자 수(SUM CHAPTER.WORD_COUNT) + 오늘 추가/삭제량(SUM WRITING_LOG)을 한 번에 집계 -->
 	<select id="selectGoalRows" resultType="com.ha.writerfilm.goal.dto.GoalNovelRow">
 		SELECT n.NOVEL_ID, n.TITLE, n.STATUS, n.TARGET_WORD_COUNT, n.DEADLINE,
 		       NVL(c.CURRENT_WORD_COUNT, 0) AS CURRENT_WORD_COUNT,
@@ -30,6 +30,7 @@
 		              GROUP BY wl.NOVEL_ID) l
 		    ON l.NOVEL_ID = n.NOVEL_ID
 		 WHERE n.MEMBER_ID = #{memberId}
+		   AND n.IS_DELETED = 0
 		 <if test="novelId != null">AND n.NOVEL_ID = #{novelId}</if>
 		 ORDER BY n.NOVEL_ID DESC
 	</select>

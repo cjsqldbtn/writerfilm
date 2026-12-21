@@ -45,10 +45,16 @@ public class ScheduleController {
 
     // ---------- 캘린더 (읽기 모델) ----------
 
+    /**
+     * @param includeNovelMemos novelId 생략 시 true이면 회원의 모든 작품 메모도 함께 표시(작품 ID·제목 포함, v4.2 B1)
+     */
     @GetMapping("/calendar")
     public CalendarResponse calendar(@RequestParam("year") int year, @RequestParam("month") int month,
-            @RequestParam(name = "novelId", required = false) Long novelId) {
-        return scheduleService.getCalendar(SecurityUtil.currentMemberId(), novelId, year, month);
+            @RequestParam(name = "novelId", required = false) Long novelId,
+            @RequestParam(name = "includeNovelMemos", required = false, defaultValue = "false")
+            boolean includeNovelMemos) {
+        return scheduleService.getCalendar(SecurityUtil.currentMemberId(), novelId, year, month,
+                includeNovelMemos);
     }
 
     // ---------- 요일 규칙 ----------
@@ -101,6 +107,13 @@ public class ScheduleController {
     @DeleteMapping("/exceptions/{exceptionId}")
     public ResponseEntity<Void> deleteException(@PathVariable("exceptionId") Long exceptionId) {
         scheduleService.deleteException(SecurityUtil.currentMemberId(), exceptionId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 기간 휴식 묶음 전체 삭제 (v4.2 B6) */
+    @DeleteMapping("/exceptions/groups/{groupId}")
+    public ResponseEntity<Void> deleteExceptionGroup(@PathVariable("groupId") Long groupId) {
+        scheduleService.deleteExceptionGroup(SecurityUtil.currentMemberId(), groupId);
         return ResponseEntity.noContent().build();
     }
 

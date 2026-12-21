@@ -13,7 +13,7 @@ export const btnGhost =
 export const btnDanger =
   'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-50 disabled:cursor-not-allowed';
 
-/** 날짜 유형별 색상 (목업 tab-calendar 기준 + 일회성 휴식은 구분을 위해 amber) */
+/** 날짜 유형별 색상 (목업 tab-calendar 기준 + 일회성 휴식은 구분을 위해 amber, 주말 제외는 옅은 sky) */
 export const KIND_STYLE: Record<DayKind, { cell: string; badge: string; dot: string; label: string }> = {
   WRITING_DAY: {
     cell: 'bg-slate-50/50 dark:bg-slate-850/60 border-slate-200/70 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700',
@@ -39,7 +39,20 @@ export const KIND_STYLE: Record<DayKind, { cell: string; badge: string; dot: str
     dot: 'bg-emerald-500',
     label: '예외 집필일',
   },
+  /** 회원 설정의 주말 제외 옵션: 정기 휴식과 비슷하지만 더 옅은 색 + 점선 테두리 (v4.2) */
+  WEEKEND_REST: {
+    cell: 'bg-sky-50/30 dark:bg-sky-950/20 border-dashed border-sky-200/80 dark:border-sky-900 hover:border-sky-300',
+    badge: 'bg-sky-100/70 dark:bg-sky-950 text-sky-600 dark:text-sky-300',
+    dot: 'bg-sky-300',
+    label: '주말 제외',
+  },
 };
+
+/** 범례 표시 순서 */
+export const KIND_ORDER: DayKind[] = ['WRITING_DAY', 'REGULAR_REST', 'WEEKEND_REST', 'ONE_TIME_REST', 'EXCEPTION_WORK'];
+
+/** 'YYYY-MM-DD' → 'M월 D일' */
+export const shortDate = (d: string) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 
 export function ScopeBadge({ scope }: { scope: Scope | null }) {
   if (scope == null) return null;

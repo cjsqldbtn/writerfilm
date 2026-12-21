@@ -5,19 +5,26 @@ export type DayType = 'REST' | 'WORK';
 /** 백엔드 schedule.domain.Scope: novelId가 null이면 GLOBAL(전체 작품 공통) */
 export type Scope = 'GLOBAL' | 'NOVEL';
 /** 백엔드 schedule.engine.DayKind */
-export type DayKind = 'WRITING_DAY' | 'REGULAR_REST' | 'ONE_TIME_REST' | 'EXCEPTION_WORK';
-/** 백엔드 schedule.engine.SourceType */
-export type SourceType = 'DATE_EXCEPTION' | 'WEEKLY_RULE' | 'DEFAULT';
+export type DayKind = 'WRITING_DAY' | 'REGULAR_REST' | 'ONE_TIME_REST' | 'EXCEPTION_WORK' | 'WEEKEND_REST';
+/** 백엔드 schedule.engine.SourceType (WEEKEND_OPTION = 회원 설정의 주말 제외 옵션, v4.2) */
+export type SourceType = 'DATE_EXCEPTION' | 'WEEKLY_RULE' | 'WEEKEND_OPTION' | 'DEFAULT';
 
-/** CalendarDayResponse.OverriddenSetting: 우선순위에 밀려 무시된 설정 (DEFAULT는 들어오지 않으므로 scope/id는 항상 있음) */
+/**
+ * CalendarDayResponse.OverriddenSetting: 우선순위에 밀려 무시된 설정.
+ * WEEKEND_OPTION은 scope/id가 없고, 스냅샷에서 복원한 규칙은 id가 없다.
+ */
 export interface OverriddenSetting {
   sourceType: SourceType;
-  scope: Scope;
-  id: number;
+  scope: Scope | null;
+  id: number | null;
   dayType: DayType;
   description: string;
   reason: string | null;
   memo: string | null;
+  /** 기간 휴식 묶음에 속한 예외일 때 묶음 ID (그 외 null, v4.2 B6) */
+  rangeGroupId?: number | null;
+  rangeStart?: string | null;
+  rangeEnd?: string | null;
 }
 
 /** CalendarDayResponse.CalendarMemo */
@@ -26,7 +33,7 @@ export interface CalendarMemo {
   novelId: number | null;
   scope: Scope;
   content: string;
-  /** 일정 탭 캘린더에서는 항상 null */
+  /** includeNovelMemos=true(전체 공통 보기)로 작품 메모를 함께 받을 때만 채워진다. 그 외 null */
   novelTitle: string | null;
 }
 
@@ -40,15 +47,23 @@ export interface CalendarDay {
   kind: DayKind;
   kindLabel: string;
   sourceType: SourceType;
-  /** DEFAULT이면 null */
+  /** DEFAULT, WEEKEND_OPTION이면 null */
   sourceScope: Scope | null;
-  /** RULE_ID 또는 EXCEPTION_ID (DEFAULT이면 null) */
+  /** RULE_ID 또는 EXCEPTION_ID (DEFAULT, WEEKEND_OPTION, 스냅샷 규칙이면 null) */
   sourceId: number | null;
   sourceDayType: DayType;
   /** 예: "작품 전용 일회성 휴식" */
   sourceDescription: string;
   reason: string | null;
   sourceMemo: string | null;
+  /** 최종 적용 설정이 기간 휴식 묶음에 속한 예외일 때 묶음 ID (그 외 null, v4.2 B6) */
+  rangeGroupId?: number | null;
+  /** 묶음 시작일 YYYY-MM-DD */
+  rangeStart?: string | null;
+  /** 묶음 종료일 YYYY-MM-DD */
+  rangeEnd?: string | null;
+  /** 지난 날짜라 현재 규칙 대신 저장된 스냅샷(당시 요일 규칙·주말 옵션)으로 판정했으면 true */
+  snapshotApplied?: boolean;
   conflict: boolean;
   overridden: OverriddenSetting[];
   memos: CalendarMemo[];
@@ -85,6 +100,10 @@ export interface DayException {
   dayType: DayType;
   reason: string | null;
   memo: string | null;
+  /** 기간 휴식 묶음 ID (단건 등록은 null, v4.2 B6) */
+  rangeGroupId?: number | null;
+  rangeStart?: string | null;
+  rangeEnd?: string | null;
 }
 
 /** MemoResponse: 날짜별 메모 */
@@ -141,9 +160,12 @@ export interface MemoCreateRequest {
 const scopeParam = (novelId: number | null) => (novelId == null ? {} : { novelId });
 
 export const scheduleApi = {
-  calendar: (year: number, month: number, novelId: number | null) =>
+  /** includeNovelMemos: novelId 생략(전체 공통) 시 모든 작품 메모도 작품 제목과 함께 받는다 (v4.2 B1) */
+  calendar: (year: number, month: number, novelId: number | null, includeNovelMemos = false) =>
     api
-      .get<CalendarResponse>('/schedule/calendar', { params: { year, month, ...scopeParam(novelId) } })
+      .get<CalendarResponse>('/schedule/calendar', {
+        params: { year, month, ...scopeParam(novelId), ...(novelId == null && includeNovelMemos ? { includeNovelMemos: true } : {}) },
+      })
       .then((r) => r.data),
 
   /** novelId를 주면 전체 공통 + 해당 작품 규칙을 함께 돌려준다 */
@@ -164,6 +186,8 @@ export const scheduleApi = {
   updateException: (exceptionId: number, body: ExceptionUpdateRequest) =>
     api.put<DayException>(`/schedule/exceptions/${exceptionId}`, body).then((r) => r.data),
   deleteException: (exceptionId: number) => api.delete<void>(`/schedule/exceptions/${exceptionId}`),
+  /** 기간 휴식 묶음 전체 삭제 (v4.2 B6, 204) */
+  deleteExceptionGroup: (groupId: number) => api.delete<void>(`/schedule/exceptions/groups/${groupId}`),
 
   memos: (from: string, to: string, novelId: number | null) =>
     api.get<DayMemo[]>('/schedule/memos', { params: { from, to, ...scopeParam(novelId) } }).then((r) => r.data),

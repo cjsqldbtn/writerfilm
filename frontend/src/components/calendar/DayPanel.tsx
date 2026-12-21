@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, Coffee, Info, Pencil, PenLine, Plus, StickyNote, Trash2, X } from 'lucide-react';
+import { AlertTriangle, BookOpen, CalendarRange, Coffee, History, Info, Pencil, PenLine, Plus, StickyNote, Trash2, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import {
   scheduleApi, SCHEDULE_LIMITS, WEEKDAY_LABEL, type CalendarDay, type CalendarMemo, type DayType, type Scope,
@@ -9,7 +9,7 @@ import ExceptionFields, {
 } from './ExceptionFields';
 import {
   blankToNull, btnDanger, btnGhost, btnPrimary, ByteCounter, card, ErrorText, input, isOverBytes, KIND_STYLE,
-  ScopeBadge,
+  ScopeBadge, shortDate,
 } from './ui';
 
 /** 이 날짜에 걸린 날짜 예외 1건 (최종 적용 또는 무시된 설정에서 추출) */
@@ -20,6 +20,10 @@ interface DayExceptionRef {
   reason: string | null;
   memo: string | null;
   applied: boolean;
+  /** 기간 휴식 묶음에 속하면 묶음 ID와 기간 (v4.2 B6) */
+  rangeGroupId: number | null;
+  rangeStart: string | null;
+  rangeEnd: string | null;
 }
 
 function exceptionsOf(day: CalendarDay): DayExceptionRef[] {
@@ -28,17 +32,23 @@ function exceptionsOf(day: CalendarDay): DayExceptionRef[] {
     list.push({
       id: day.sourceId, scope: day.sourceScope, dayType: day.sourceDayType, reason: day.reason, memo: day.sourceMemo,
       applied: true,
+      rangeGroupId: day.rangeGroupId ?? null, rangeStart: day.rangeStart ?? null, rangeEnd: day.rangeEnd ?? null,
     });
   }
   for (const o of day.overridden) {
-    if (o.sourceType === 'DATE_EXCEPTION') {
-      list.push({ id: o.id, scope: o.scope, dayType: o.dayType, reason: o.reason, memo: o.memo, applied: false });
+    if (o.sourceType === 'DATE_EXCEPTION' && o.id != null && o.scope != null) {
+      list.push({
+        id: o.id, scope: o.scope, dayType: o.dayType, reason: o.reason, memo: o.memo, applied: false,
+        rangeGroupId: o.rangeGroupId ?? null, rangeStart: o.rangeStart ?? null, rangeEnd: o.rangeEnd ?? null,
+      });
     }
   }
   return list;
 }
 
 const typeLabel = (t: DayType) => (t === 'REST' ? '일회성 휴식' : '예외 집필일');
+const periodLabel = (ex: DayExceptionRef) =>
+  ex.rangeStart && ex.rangeEnd ? `${shortDate(ex.rangeStart)} ~ ${shortDate(ex.rangeEnd)}` : '기간';
 
 interface Props {
   day: CalendarDay;
@@ -47,9 +57,11 @@ interface Props {
   novelTitle: string | null;
   onChanged: () => Promise<void>;
   onClose?: () => void;
+  /** 전체 공통 보기에서 작품 메모를 함께 받았을 때 메모 옆에 작품 제목을 표시 */
+  showMemoNovelTitle?: boolean;
 }
 
-export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose }: Props) {
+export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose, showMemoNovelTitle = false }: Props) {
   const scope: Scope = novelId == null ? 'GLOBAL' : 'NOVEL';
   const scopeName = scope === 'GLOBAL' ? '전체 작품 공통' : `현재 작품 전용${novelTitle ? ` (${novelTitle})` : ''}`;
   const style = KIND_STYLE[day.kind];
@@ -108,6 +120,14 @@ export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose 
     void run(() => scheduleApi.deleteException(ex.id), () => setEditing(null));
   };
 
+  const deleteExceptionGroup = (ex: DayExceptionRef) => {
+    if (ex.rangeGroupId == null) return;
+    const where = ex.scope === 'GLOBAL' ? '전체 작품 공통' : '이 작품 전용';
+    if (!window.confirm(`${where} 기간 휴식(${periodLabel(ex)}) 전체를 삭제할까요?\n이 기간에 묶인 모든 날짜의 휴식이 함께 삭제됩니다.`)) return;
+    const groupId = ex.rangeGroupId;
+    void run(() => scheduleApi.deleteExceptionGroup(groupId), () => setEditing(null));
+  };
+
   const addMemo = () => {
     if (!newMemo.trim()) return;
     void run(() => scheduleApi.createMemo({ novelId, memoDate: day.date, content: newMemo.trim() }), () => setNewMemo(''));
@@ -155,7 +175,36 @@ export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose 
         {day.sourceMemo && (
           <div className="text-xs text-slate-500 dark:text-slate-400 whitespace-pre-wrap break-words">메모: {day.sourceMemo}</div>
         )}
+        {day.rangeGroupId != null && day.rangeStart && day.rangeEnd && (
+          <div className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1">
+            <CalendarRange className="w-3.5 h-3.5 text-amber-500" aria-hidden />
+            기간 휴식: {shortDate(day.rangeStart)} ~ {shortDate(day.rangeEnd)}
+          </div>
+        )}
+        {day.snapshotApplied && (
+          <div
+            className="text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-1"
+            title="지난 날짜는 그날 당시의 요일 규칙·주말 제외 설정을 저장해 두고 그대로 보여줍니다."
+          >
+            <History className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden />
+            <span className="break-keep">
+              <span className="font-semibold">과거 일정(고정됨)</span> · 지금 규칙을 바꿔도 이 날짜는 당시 설정(요일 규칙·주말 제외)대로 유지됩니다.
+            </span>
+          </div>
+        )}
       </div>
+
+      {day.sourceType === 'WEEKEND_OPTION' && (
+        <div className="p-3 rounded-xl text-xs space-y-1 border bg-sky-50/50 dark:bg-sky-950/20 border-sky-200/80 dark:border-sky-900">
+          <div className="flex items-center gap-1.5 font-bold text-sky-700 dark:text-sky-300">
+            <Info className="w-3.5 h-3.5" /> 주말 제외 설정으로 쉬는 날
+          </div>
+          <p className="text-slate-600 dark:text-slate-300 break-keep">
+            계정의 '주말 제외' 옵션에 따라 토·일요일이 휴식으로 처리되었습니다. 날짜 예외가 아니므로 여기서 삭제할 수 없으며,
+            옵션은 계정 설정에서 변경할 수 있습니다. 이 날만 집필하려면 아래에서 예외 집필일을 등록하세요.
+          </p>
+        </div>
+      )}
 
       {day.overridden.length > 0 && (
         <div
@@ -176,16 +225,20 @@ export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose 
               : '우선순위가 낮아 적용되지 않은 설정'}
           </div>
           <ul className="space-y-1 pl-5 list-disc text-slate-600 dark:text-slate-300">
-            {day.overridden.map((o) => (
-              <li key={`${o.sourceType}-${o.id}`}>
+            {day.overridden.map((o, i) => (
+              <li key={`${o.sourceType}-${o.id ?? 'none'}-${i}`}>
                 {o.description}
                 {o.reason ? ` · ${o.reason}` : ''}
                 {o.memo ? ` · ${o.memo}` : ''}
+                {o.rangeGroupId != null && o.rangeStart && o.rangeEnd
+                  ? ` · 기간 ${shortDate(o.rangeStart)} ~ ${shortDate(o.rangeEnd)}`
+                  : ''}
+                {o.sourceType === 'WEEKEND_OPTION' ? ' (계정 설정에서 변경)' : ''}
               </li>
             ))}
           </ul>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            우선순위: 작품 전용 날짜 예외 &gt; 전체 공통 날짜 예외 &gt; 작품 전용 요일 규칙 &gt; 전체 공통 요일 규칙
+            우선순위: 작품 전용 날짜 예외 &gt; 전체 공통 날짜 예외 &gt; 작품 전용 요일 규칙 &gt; 전체 공통 요일 규칙 &gt; 주말 제외 옵션
           </p>
         </div>
       )}
@@ -243,12 +296,18 @@ export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose 
                 </span>
                 {!ex.applied && <span className="text-[10px] text-slate-400">(적용 안 됨)</span>}
               </div>
+              {ex.rangeGroupId != null && (
+                <div className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                  <CalendarRange className="w-3.5 h-3.5 text-amber-500" aria-hidden />
+                  기간 휴식: {periodLabel(ex)}
+                </div>
+              )}
               {ex.reason && <div className="text-xs">사유: {ex.reason}</div>}
               {ex.memo && <div className="text-xs text-slate-500 dark:text-slate-400 whitespace-pre-wrap break-words">{ex.memo}</div>}
               {ex.scope === 'GLOBAL' && scope === 'NOVEL' && (
                 <p className="text-[11px] text-slate-400">전체 공통 설정입니다. 수정하면 모든 작품에 반영됩니다.</p>
               )}
-              <div className="flex gap-2 justify-end">
+              <div className="flex flex-wrap gap-2 justify-end">
                 <button
                   type="button"
                   className={btnGhost}
@@ -261,8 +320,13 @@ export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose 
                   <Pencil className="w-3.5 h-3.5" /> 수정
                 </button>
                 <button type="button" className={btnDanger} disabled={busy} onClick={() => deleteException(ex)}>
-                  <Trash2 className="w-3.5 h-3.5" /> 삭제
+                  <Trash2 className="w-3.5 h-3.5" /> {ex.rangeGroupId != null ? '이 날만 삭제' : '삭제'}
                 </button>
+                {ex.rangeGroupId != null && (
+                  <button type="button" className={btnDanger} disabled={busy} onClick={() => deleteExceptionGroup(ex)}>
+                    <CalendarRange className="w-3.5 h-3.5" /> 기간 전체 삭제
+                  </button>
+                )}
               </div>
             </div>
           ),
@@ -355,8 +419,19 @@ export default function DayPanel({ day, novelId, novelTitle, onChanged, onClose 
               className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/60 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <ScopeBadge scope={m.scope} />
-                <div className="flex gap-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <ScopeBadge scope={m.scope} />
+                  {showMemoNovelTitle && m.novelTitle && (
+                    <span
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate"
+                      title={m.novelTitle}
+                    >
+                      <BookOpen className="w-3 h-3 shrink-0 text-violet-500" aria-hidden />
+                      <span className="truncate">{m.novelTitle}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="flex gap-1 shrink-0">
                   <button
                     type="button"
                     className="p-1 rounded hover:bg-amber-100 dark:hover:bg-amber-900/40"

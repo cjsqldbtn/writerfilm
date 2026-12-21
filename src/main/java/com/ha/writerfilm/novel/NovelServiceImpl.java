@@ -4,13 +4,13 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ha.writerfilm.common.exception.ApiException;
 import com.ha.writerfilm.common.security.NovelAccessValidator;
 import com.ha.writerfilm.common.text.ByteLength;
+import com.ha.writerfilm.novel.dto.NovelContractDto;
 import com.ha.writerfilm.novel.dto.NovelDto;
 import com.ha.writerfilm.novel.dto.NovelRequest;
 
@@ -75,14 +75,17 @@ public class NovelServiceImpl implements NovelService {
 
     @Override
     @Transactional
-    public void deleteNovel(Long memberId, Long novelId) {
+    public void deleteNovel(Long memberId, Long novelId, boolean confirm) {
         accessValidator.checkOwner(memberId, novelId);
-        try {
-            // 회차/로그/스토리보드/캐릭터/세계관/일정 등은 FK ON DELETE CASCADE로 함께 삭제된다.
-            mapper.delete(novelId);
-        } catch (DataIntegrityViolationException e) {
-            // PUBLISHER_CONTRACT.NOVEL_ID FK에는 ON DELETE CASCADE가 없다 (정산 이력 보호).
-            throw ApiException.conflict("출판 계약이 등록된 작품은 삭제할 수 없습니다. 출판 계약 및 정산 정보를 먼저 정리해 주세요.");
+        if (!confirm) {
+            List<NovelContractDto> contracts = mapper.findContracts(novelId);
+            if (!contracts.isEmpty()) {
+                throw new NovelContractsExistException(contracts);
+            }
+        }
+        // 소프트 삭제: 회차/집필 로그/계약 등은 보존된다 (집필 로그는 통계에 계속 반영).
+        if (mapper.softDelete(novelId) == 0) {
+            throw ApiException.notFound("작품을 찾을 수 없습니다.");
         }
     }
 

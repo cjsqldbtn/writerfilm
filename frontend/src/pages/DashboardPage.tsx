@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Activity, BookOpen, CheckCircle2, Clock, Flame, Hourglass, Library, PenTool, RefreshCw, Target, TrendingUp,
+  Activity, AlertTriangle, BookOpen, CheckCircle2, Clock, Coffee, Flame, Hourglass, Library, PenTool, RefreshCw, Target,
+  TrendingUp,
 } from 'lucide-react';
 import {
   dashboardApi, GOAL_STATUS_LABEL, GOAL_STATUS_STYLE, type DashboardResponse, type GoalStatus,
@@ -58,13 +59,9 @@ export default function DashboardPage() {
   }
 
   const { summary, todayGoal, habit, novels, deadlines, recentWork } = data;
+  const todayGoals = todayGoal.novels ?? [];
   const goalRate = todayGoal.targetCount > 0 ? (todayGoal.writtenCount / todayGoal.targetCount) * 100 : null;
   const habitTotal = habit.days.reduce((s, d) => s + d.addedCount, 0);
-  // deadlines는 백엔드가 가까운 미래 마감 최대 5개로 자른 목록이다. todayGoal.targetCount는 진행 중인 모든 작품의 합이므로
-  // 이 목록은 '전체 내역'이 아니라 '마감 임박 작품'으로만 보여 준다.
-  const todayGoals = deadlines.filter((d) => d.todayGoal != null && d.status === 'IN_PROGRESS');
-  const listedGoalSum = todayGoals.reduce((s, d) => s + (d.todayGoal ?? 0), 0);
-  const goalListPartial = listedGoalSum !== todayGoal.targetCount;
 
   return (
     <div className="p-4 lg:p-7 space-y-5 lg:space-y-6 max-w-7xl mx-auto">
@@ -127,7 +124,10 @@ export default function DashboardPage() {
           sub={`최장 ${num(habit.longestStreak)}일`}
         >
           <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">
-            하루 {num(habit.minDailyCount)}자 이상 · 등록 휴식일은 스트릭 유지
+            하루 {num(habit.minDailyCount)}자 이상 · 등록 휴식일은 스트릭 유지{' '}
+            <Link to="/account" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+              기준 변경
+            </Link>
           </p>
         </KpiCard>
       </div>
@@ -176,18 +176,13 @@ export default function DashboardPage() {
           )}
           {todayGoals.length > 0 && (
             <ul className="mt-auto pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-              <li className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">마감 임박 작품의 오늘 목표</li>
+              <li className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">작품별 오늘 목표</li>
               {todayGoals.map((d) => (
                 <li key={d.novelId} className="flex justify-between gap-2 text-xs">
                   <span className="truncate text-slate-600 dark:text-slate-300">{d.title}</span>
-                  <span className="font-semibold shrink-0">{d.todayGoal === 0 ? '오늘 휴식' : `${num(d.todayGoal)}자`}</span>
+                  <span className="font-semibold shrink-0">{d.todayRestDay ? '오늘 휴식일' : `${num(d.todayGoal)}자`}</span>
                 </li>
               ))}
-              {goalListPartial && (
-                <li className="text-[11px] text-slate-400 dark:text-slate-500">
-                  마감이 가까운 작품만 표시합니다. 위 합계에는 다른 진행 중 작품의 목표도 포함됩니다.
-                </li>
-              )}
             </ul>
           )}
         </Card>
@@ -268,6 +263,11 @@ export default function DashboardPage() {
             <h3 className="font-bold text-sm flex items-center gap-1.5">
               <Hourglass className="w-4 h-4 text-amber-500" />
               마감 임박
+              {deadlines.some((d) => d.important) && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">
+                  지연 {deadlines.filter((d) => d.important).length}
+                </span>
+              )}
             </h3>
             <span className="text-[11px] text-slate-400">휴식일 제외 일일 목표</span>
           </div>
@@ -276,10 +276,19 @@ export default function DashboardPage() {
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
               {deadlines.map((d) => (
-                <div key={d.novelId} className="py-3 flex items-center gap-3">
+                <div
+                  key={d.novelId}
+                  className={`py-3 flex items-center gap-3 ${
+                    d.important
+                      ? '-mx-2 px-2 my-1 rounded-xl bg-red-50/80 dark:bg-red-950/30 border border-red-200 dark:border-red-900/70'
+                      : ''
+                  }`}
+                >
                   <div
                     className={`w-14 shrink-0 text-center py-1.5 rounded-lg text-sm font-extrabold ${
-                      d.dDay != null && d.dDay <= 7
+                      d.important
+                        ? 'bg-red-600 text-white'
+                        : d.dDay != null && d.dDay <= 7
                         ? 'bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400'
                         : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400'
                     }`}
@@ -287,9 +296,24 @@ export default function DashboardPage() {
                     {dday(d.dDay)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-xs font-bold truncate">{d.title}</p>
-                      <StatusBadge status={d.status} label={d.statusLabel} />
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className={`text-xs font-bold truncate ${d.important ? 'text-red-700 dark:text-red-300' : ''}`}>
+                        {d.title}
+                      </p>
+                      {d.important ? (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white whitespace-nowrap">
+                          <AlertTriangle className="w-3 h-3" />
+                          지연
+                        </span>
+                      ) : (
+                        <StatusBadge status={d.status} label={d.statusLabel} />
+                      )}
+                      {d.todayRestDay && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-700 dark:text-sky-300 whitespace-nowrap">
+                          <Coffee className="w-3 h-3" />
+                          오늘 휴식일
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                       마감 {d.deadline} · 남은 {num(d.remainingCount)}자

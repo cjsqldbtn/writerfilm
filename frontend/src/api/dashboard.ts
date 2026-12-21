@@ -1,6 +1,6 @@
 import { api } from './client';
 import type { GoalStatus } from './goal';
-import { scheduleApi, type CalendarMemo, type CalendarResponse } from './schedule';
+import { scheduleApi, type CalendarResponse } from './schedule';
 import type { HabitDay } from './stats';
 
 // 월간 캘린더·목표 상태 타입은 schedule.ts / goal.ts가 원본이다 (같은 엔드포인트 타입 중복 방지).
@@ -61,12 +61,28 @@ export interface DeadlineItem {
   writableDaysLeft: number | null;
   status: GoalStatus;
   statusLabel: string;
+  /** 지연(OVERDUE) 작품이면 true - 목록 맨 앞에 오며 강조 표시한다 (v4.2 B2) */
+  important: boolean;
+  /** 작품 일정(전체 공통 + 작품 전용 + 주말 제외 옵션)상 오늘이 휴식일인지 (v4.2 B3) */
+  todayRestDay: boolean;
+}
+
+/** 진행 중 작품 하나의 오늘 목표 */
+export interface NovelTodayGoal {
+  novelId: number;
+  title: string;
+  todayGoal: number;
+  todayNet: number;
+  todayRestDay: boolean;
+  achieved: boolean;
 }
 
 export interface TodayGoal {
   targetCount: number;
   writtenCount: number;
   achieved: boolean;
+  /** 진행 중 작품별 오늘 목표와 휴식일 여부 */
+  novels: NovelTodayGoal[];
 }
 
 export interface DashboardHabit {
@@ -102,36 +118,9 @@ export const dashboardApi = {
 };
 
 /**
- * 다른 달의 읽기 전용 캘린더를 대시보드와 같은 형태로 만든다.
- * GET /api/schedule/calendar(novelId 없음)는 전체 공통 메모만 포함하므로, 작품별 메모를 따로 조회해 작품 제목과 함께 합친다.
+ * 다른 달의 읽기 전용 캘린더를 대시보드와 같은 형태로 조회한다.
+ * includeNovelMemos=true이면 백엔드가 전체 공통 메모와 모든 작품 메모(작품 제목 포함)를 합쳐 내려준다 (v4.2 B1).
  */
-export async function loadDashboardCalendar(
-  year: number,
-  month: number,
-  novels: { novelId: number; title: string }[],
-): Promise<CalendarResponse> {
-  const p = (x: number) => String(x).padStart(2, '0');
-  const from = `${year}-${p(month)}-01`;
-  const to = `${year}-${p(month)}-${p(new Date(year, month, 0).getDate())}`;
-  const [calendar, memoLists] = await Promise.all([
-    scheduleApi.calendar(year, month, null),
-    Promise.all(novels.map((n) => scheduleApi.memos(from, to, n.novelId))),
-  ]);
-  const byDate = new Map<string, CalendarMemo[]>();
-  memoLists.forEach((list, i) => {
-    for (const m of list) {
-      if (m.novelId == null) continue; // 전체 공통 메모는 캘린더에 이미 있음
-      const arr = byDate.get(m.memoDate) ?? [];
-      arr.push({ memoId: m.memoId, novelId: m.novelId, scope: m.scope, content: m.content, novelTitle: novels[i].title });
-      byDate.set(m.memoDate, arr);
-    }
-  });
-  if (byDate.size === 0) return calendar;
-  return {
-    ...calendar,
-    days: calendar.days.map((d) => {
-      const extra = byDate.get(d.date);
-      return extra ? { ...d, memos: [...d.memos, ...extra], hasMemo: true } : d;
-    }),
-  };
+export function loadDashboardCalendar(year: number, month: number): Promise<CalendarResponse> {
+  return scheduleApi.calendar(year, month, null, true);
 }

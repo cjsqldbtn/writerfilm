@@ -14,5 +14,9 @@ public interface NovelService {
 
     NovelDto updateNovel(Long memberId, Long novelId, NovelRequest request);
 
-    void deleteNovel(Long memberId, Long novelId);
+    /**
+     * 작품 소프트 삭제 [N4/N5]. 출판 계약이 있는데 confirm=false면 {@link NovelContractsExistException}(409).
+     * 계약이 없거나 confirm=true면 삭제한다.
+     */
+    void deleteNovel(Long memberId, Long novelId, boolean confirm);
 }

@@ -1,7 +1,9 @@
 package com.ha.writerfilm.dashboard.habit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -11,8 +13,11 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.ha.writerfilm.member.settings.MemberSettings;
+
 class StreakCalculatorTest {
-    private static final int MIN = StreakCalculator.DEFAULT_MIN_DAILY_COUNT;
+    /** 회원 설정 MIN_DAILY_COUNT 기본값 100자 */
+    private static final int MIN = MemberSettings.DEFAULT.minDailyCount();
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 21);
 
     private final Map<LocalDate, DailyAmount> amounts = new HashMap<>();
@@ -156,5 +161,24 @@ class StreakCalculatorTest {
         assertEquals(1, s.writingDays());
         assertEquals(100.0, s.writingRate());
         assertEquals(1, s.longestStreak());
+    }
+
+    @Test
+    void 회원_설정_기준량으로_집필일을_판정한다() {
+        write(0, 300);
+        write(1, 300);
+        write(2, 600);
+        assertEquals(3, StreakCalculator.currentStreak(TODAY, TODAY.minusDays(730), amounts, rest, 300));
+        // 오늘 미달은 끊지 않지만 어제 300 < 500 이므로 0
+        assertEquals(0, StreakCalculator.currentStreak(TODAY, TODAY.minusDays(730), amounts, rest, 500));
+        HabitStats s = StreakCalculator.windowStats(TODAY.minusDays(2), TODAY.minusDays(2), TODAY, TODAY, amounts,
+                rest, 500);
+        assertEquals(1, s.writingDays());
+    }
+
+    @Test
+    void 기준량이_0이어도_쓰지_않은_날은_집필일이_아니다() {
+        assertFalse(StreakCalculator.isWritingDay(DailyAmount.ZERO, 0));
+        assertTrue(StreakCalculator.isWritingDay(new DailyAmount(1, 0), 0));
     }
 }

@@ -4,57 +4,80 @@
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ha.writerfilm.schedule.ScheduleMapper">
 
+	<!--
+		공통 규칙 (v4.2 N7, N4)
+		- 모든 테이블은 별칭 t로 조회하고 t.MEMBER_ID = #{memberId}로 회원을 한정한다.
+		- 작품 행(NOVEL_ID NOT NULL)은 삭제되지 않은 작품(IS_DELETED = 0)만 대상으로 한다.
+	-->
+	<sql id="aliveNovel">
+		(t.NOVEL_ID IS NULL OR EXISTS (SELECT 1 FROM NOVEL n WHERE n.NOVEL_ID = t.NOVEL_ID AND n.IS_DELETED = 0))
+	</sql>
+
 	<!-- 조회 대상: 전체 공통 + (novelId가 있으면) 해당 작품 -->
 	<sql id="targetScope">
 		<choose>
-			<when test="novelId != null">(NOVEL_ID IS NULL OR NOVEL_ID = #{novelId})</when>
-			<otherwise>NOVEL_ID IS NULL</otherwise>
+			<when test="novelId != null">(t.NOVEL_ID IS NULL OR t.NOVEL_ID = #{novelId})</when>
+			<otherwise>t.NOVEL_ID IS NULL</otherwise>
 		</choose>
 	</sql>
 
 	<!-- 범위 일치: NULL-safe 비교 (jdbc-type-for-null 설정과 무관하도록 동적 SQL 사용) -->
 	<sql id="exactScope">
 		<choose>
-			<when test="novelId != null">NOVEL_ID = #{novelId}</when>
-			<otherwise>NOVEL_ID IS NULL</otherwise>
+			<when test="novelId != null">t.NOVEL_ID = #{novelId}</when>
+			<otherwise>t.NOVEL_ID IS NULL</otherwise>
 		</choose>
 	</sql>
 
 	<!-- ===================== WRITING_DAY_RULE ===================== -->
 
 	<sql id="ruleColumns">
-		RULE_ID, NOVEL_ID, DAY_OF_WEEK, DAY_TYPE, MEMO, IS_ACTIVE
+		t.RULE_ID, t.MEMBER_ID, t.NOVEL_ID, t.DAY_OF_WEEK, t.DAY_TYPE, t.MEMO, t.IS_ACTIVE
 	</sql>
 
 	<select id="selectActiveRules" resultType="com.ha.writerfilm.schedule.dto.DayRuleDto">
 		SELECT <include refid="ruleColumns"/>
-		  FROM WRITING_DAY_RULE
-		 WHERE IS_ACTIVE = 1
+		  FROM WRITING_DAY_RULE t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND t.IS_ACTIVE = 1
 		   AND <include refid="targetScope"/>
-		 ORDER BY DAY_OF_WEEK, NOVEL_ID NULLS FIRST, RULE_ID
+		   AND <include refid="aliveNovel"/>
+		 ORDER BY t.DAY_OF_WEEK, t.NOVEL_ID NULLS FIRST, t.RULE_ID
+	</select>
+
+	<select id="selectAllActiveRulesOfMember" resultType="com.ha.writerfilm.schedule.dto.DayRuleDto">
+		SELECT <include refid="ruleColumns"/>
+		  FROM WRITING_DAY_RULE t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND t.IS_ACTIVE = 1
+		   AND <include refid="aliveNovel"/>
+		 ORDER BY t.NOVEL_ID NULLS FIRST, t.DAY_OF_WEEK, t.RULE_ID
 	</select>
 
 	<select id="selectActiveRulesInScope" resultType="com.ha.writerfilm.schedule.dto.DayRuleDto">
 		SELECT <include refid="ruleColumns"/>
-		  FROM WRITING_DAY_RULE
-		 WHERE IS_ACTIVE = 1
-		   AND DAY_OF_WEEK = #{dayOfWeek}
+		  FROM WRITING_DAY_RULE t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND t.IS_ACTIVE = 1
+		   AND t.DAY_OF_WEEK = #{dayOfWeek}
 		   AND <include refid="exactScope"/>
-		 ORDER BY RULE_ID DESC
+		 ORDER BY t.RULE_ID DESC
 	</select>
 
 	<select id="selectRuleById" resultType="com.ha.writerfilm.schedule.dto.DayRuleDto">
 		SELECT <include refid="ruleColumns"/>
-		  FROM WRITING_DAY_RULE
-		 WHERE RULE_ID = #{ruleId}
+		  FROM WRITING_DAY_RULE t
+		 WHERE t.RULE_ID = #{ruleId}
+		   AND t.MEMBER_ID = #{memberId}
+		   AND <include refid="aliveNovel"/>
 	</select>
 
 	<insert id="insertRule" parameterType="com.ha.writerfilm.schedule.dto.DayRuleDto">
 		<selectKey keyProperty="ruleId" resultType="long" order="BEFORE">
 			SELECT SEQ_DAY_RULE_ID.NEXTVAL FROM DUAL
 		</selectKey>
-		INSERT INTO WRITING_DAY_RULE (RULE_ID, NOVEL_ID, DAY_OF_WEEK, DAY_TYPE, MEMO, IS_ACTIVE)
-		VALUES (#{ruleId}, #{novelId,jdbcType=NUMERIC}, #{dayOfWeek}, #{dayType,jdbcType=VARCHAR},
+		INSERT INTO WRITING_DAY_RULE (RULE_ID, MEMBER_ID, NOVEL_ID, DAY_OF_WEEK, DAY_TYPE, MEMO, IS_ACTIVE)
+		VALUES (#{ruleId}, #{memberId}, #{novelId,jdbcType=NUMERIC}, #{dayOfWeek}, #{dayType,jdbcType=VARCHAR},
 		        #{memo,jdbcType=VARCHAR}, 1)
 	</insert>
 
@@ -63,6 +86,7 @@
 		   SET DAY_TYPE = #{dayType,jdbcType=VARCHAR},
 		       MEMO = #{memo,jdbcType=VARCHAR}
 		 WHERE RULE_ID = #{ruleId}
+		   AND MEMBER_ID = #{memberId}
 		   AND IS_ACTIVE = 1
 	</update>
 
@@ -70,52 +94,70 @@
 		UPDATE WRITING_DAY_RULE
 		   SET IS_ACTIVE = 0
 		 WHERE RULE_ID = #{ruleId}
+		   AND MEMBER_ID = #{memberId}
 		   AND IS_ACTIVE = 1
 	</update>
 
 	<!-- ===================== WRITING_DAY_EXCEPTION ===================== -->
 
+	<!-- RANGE_START/RANGE_END: 같은 기간 휴식 묶음의 활성 행 중 최소/최대 날짜 (묶음이 없으면 NULL) -->
 	<sql id="exceptionColumns">
-		EXCEPTION_ID, NOVEL_ID, TARGET_DATE, DAY_TYPE, REASON, MEMO, IS_ACTIVE
+		t.EXCEPTION_ID, t.MEMBER_ID, t.NOVEL_ID, t.TARGET_DATE, t.DAY_TYPE, t.REASON, t.MEMO, t.IS_ACTIVE,
+		t.RANGE_GROUP_ID,
+		(SELECT MIN(TRUNC(g.TARGET_DATE)) FROM WRITING_DAY_EXCEPTION g
+		  WHERE g.RANGE_GROUP_ID = t.RANGE_GROUP_ID AND g.IS_ACTIVE = 1) AS RANGE_START,
+		(SELECT MAX(TRUNC(g.TARGET_DATE)) FROM WRITING_DAY_EXCEPTION g
+		  WHERE g.RANGE_GROUP_ID = t.RANGE_GROUP_ID AND g.IS_ACTIVE = 1) AS RANGE_END
 	</sql>
 
 	<!-- TARGET_DATE는 날짜만 저장하지만 시각이 섞인 데이터에도 안전하도록 반열린 구간으로 비교 -->
 	<select id="selectActiveExceptions" resultType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
 		SELECT <include refid="exceptionColumns"/>
-		  FROM WRITING_DAY_EXCEPTION
-		 WHERE IS_ACTIVE = 1
+		  FROM WRITING_DAY_EXCEPTION t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND t.IS_ACTIVE = 1
 		   AND <include refid="targetScope"/>
-		   AND TARGET_DATE &gt;= #{from}
-		   AND TARGET_DATE &lt; #{to} + 1
-		 ORDER BY TARGET_DATE, NOVEL_ID NULLS FIRST, EXCEPTION_ID
+		   AND <include refid="aliveNovel"/>
+		   AND t.TARGET_DATE &gt;= #{from}
+		   AND t.TARGET_DATE &lt; #{to} + 1
+		 ORDER BY t.TARGET_DATE, t.NOVEL_ID NULLS FIRST, t.EXCEPTION_ID
 	</select>
 
 	<select id="selectActiveExceptionDatesInScope" resultType="java.time.LocalDate">
-		SELECT DISTINCT TRUNC(TARGET_DATE) AS TARGET_DATE
-		  FROM WRITING_DAY_EXCEPTION
-		 WHERE IS_ACTIVE = 1
+		SELECT DISTINCT TRUNC(t.TARGET_DATE) AS TARGET_DATE
+		  FROM WRITING_DAY_EXCEPTION t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND t.IS_ACTIVE = 1
 		   AND <include refid="exactScope"/>
-		   AND TARGET_DATE &gt;= #{from}
-		   AND TARGET_DATE &lt; #{to} + 1
+		   AND t.TARGET_DATE &gt;= #{from}
+		   AND t.TARGET_DATE &lt; #{to} + 1
 		<if test="excludeId != null">
-		   AND EXCEPTION_ID &lt;&gt; #{excludeId}
+		   AND t.EXCEPTION_ID &lt;&gt; #{excludeId}
 		</if>
 		 ORDER BY TARGET_DATE
 	</select>
 
 	<select id="selectExceptionById" resultType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
 		SELECT <include refid="exceptionColumns"/>
-		  FROM WRITING_DAY_EXCEPTION
-		 WHERE EXCEPTION_ID = #{exceptionId}
+		  FROM WRITING_DAY_EXCEPTION t
+		 WHERE t.EXCEPTION_ID = #{exceptionId}
+		   AND t.MEMBER_ID = #{memberId}
+		   AND <include refid="aliveNovel"/>
+	</select>
+
+	<select id="nextRangeGroupId" resultType="long">
+		SELECT SEQ_DAY_EX_GROUP_ID.NEXTVAL FROM DUAL
 	</select>
 
 	<insert id="insertException" parameterType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
 		<selectKey keyProperty="exceptionId" resultType="long" order="BEFORE">
 			SELECT SEQ_DAY_EX_ID.NEXTVAL FROM DUAL
 		</selectKey>
-		INSERT INTO WRITING_DAY_EXCEPTION (EXCEPTION_ID, NOVEL_ID, TARGET_DATE, DAY_TYPE, REASON, MEMO, IS_ACTIVE)
-		VALUES (#{exceptionId}, #{novelId,jdbcType=NUMERIC}, #{targetDate,jdbcType=DATE},
-		        #{dayType,jdbcType=VARCHAR}, #{reason,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR}, 1)
+		INSERT INTO WRITING_DAY_EXCEPTION (EXCEPTION_ID, MEMBER_ID, NOVEL_ID, TARGET_DATE, DAY_TYPE, REASON, MEMO,
+		                                   IS_ACTIVE, RANGE_GROUP_ID)
+		VALUES (#{exceptionId}, #{memberId}, #{novelId,jdbcType=NUMERIC}, #{targetDate,jdbcType=DATE},
+		        #{dayType,jdbcType=VARCHAR}, #{reason,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR}, 1,
+		        #{rangeGroupId,jdbcType=NUMERIC})
 	</insert>
 
 	<update id="updateException" parameterType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
@@ -125,6 +167,7 @@
 		       REASON = #{reason,jdbcType=VARCHAR},
 		       MEMO = #{memo,jdbcType=VARCHAR}
 		 WHERE EXCEPTION_ID = #{exceptionId}
+		   AND MEMBER_ID = #{memberId}
 		   AND IS_ACTIVE = 1
 	</update>
 
@@ -132,37 +175,57 @@
 		UPDATE WRITING_DAY_EXCEPTION
 		   SET IS_ACTIVE = 0
 		 WHERE EXCEPTION_ID = #{exceptionId}
+		   AND MEMBER_ID = #{memberId}
 		   AND IS_ACTIVE = 1
+	</update>
+
+	<update id="deactivateExceptionGroup">
+		UPDATE WRITING_DAY_EXCEPTION t
+		   SET t.IS_ACTIVE = 0
+		 WHERE t.RANGE_GROUP_ID = #{groupId}
+		   AND t.MEMBER_ID = #{memberId}
+		   AND t.IS_ACTIVE = 1
+		   AND <include refid="aliveNovel"/>
 	</update>
 
 	<!-- ===================== WRITING_DAY_MEMO ===================== -->
 
 	<sql id="memoColumns">
-		MEMO_ID, NOVEL_ID, MEMO_DATE, CONTENT, CREATED_AT, UPDATED_AT
+		t.MEMO_ID, t.MEMBER_ID, t.NOVEL_ID, t.MEMO_DATE, t.CONTENT, t.CREATED_AT, t.UPDATED_AT, n.TITLE AS NOVEL_TITLE
 	</sql>
 
 	<select id="selectMemos" resultType="com.ha.writerfilm.schedule.dto.DayMemoDto">
 		SELECT <include refid="memoColumns"/>
-		  FROM WRITING_DAY_MEMO
-		 WHERE <include refid="targetScope"/>
-		   AND MEMO_DATE &gt;= #{from}
-		   AND MEMO_DATE &lt; #{to} + 1
-		 ORDER BY MEMO_DATE, NOVEL_ID NULLS FIRST, MEMO_ID
+		  FROM WRITING_DAY_MEMO t
+		  LEFT JOIN NOVEL n ON n.NOVEL_ID = t.NOVEL_ID
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND (t.NOVEL_ID IS NULL OR n.IS_DELETED = 0)
+		<choose>
+			<when test="novelId != null">AND (t.NOVEL_ID IS NULL OR t.NOVEL_ID = #{novelId})</when>
+			<when test="includeNovelMemos"><!-- 전체 공통 + 회원의 모든 작품 --></when>
+			<otherwise>AND t.NOVEL_ID IS NULL</otherwise>
+		</choose>
+		   AND t.MEMO_DATE &gt;= #{from}
+		   AND t.MEMO_DATE &lt; #{to} + 1
+		 ORDER BY t.MEMO_DATE, t.NOVEL_ID NULLS FIRST, t.MEMO_ID
 	</select>
 
 	<select id="selectMemoById" resultType="com.ha.writerfilm.schedule.dto.DayMemoDto">
 		SELECT <include refid="memoColumns"/>
-		  FROM WRITING_DAY_MEMO
-		 WHERE MEMO_ID = #{memoId}
+		  FROM WRITING_DAY_MEMO t
+		  LEFT JOIN NOVEL n ON n.NOVEL_ID = t.NOVEL_ID
+		 WHERE t.MEMO_ID = #{memoId}
+		   AND t.MEMBER_ID = #{memberId}
+		   AND (t.NOVEL_ID IS NULL OR n.IS_DELETED = 0)
 	</select>
 
 	<insert id="insertMemo" parameterType="com.ha.writerfilm.schedule.dto.DayMemoDto">
 		<selectKey keyProperty="memoId" resultType="long" order="BEFORE">
 			SELECT SEQ_DAY_MEMO_ID.NEXTVAL FROM DUAL
 		</selectKey>
-		INSERT INTO WRITING_DAY_MEMO (MEMO_ID, NOVEL_ID, MEMO_DATE, CONTENT, CREATED_AT, UPDATED_AT)
-		VALUES (#{memoId}, #{novelId,jdbcType=NUMERIC}, #{memoDate,jdbcType=DATE}, #{content,jdbcType=VARCHAR},
-		        SYSTIMESTAMP, SYSTIMESTAMP)
+		INSERT INTO WRITING_DAY_MEMO (MEMO_ID, MEMBER_ID, NOVEL_ID, MEMO_DATE, CONTENT, CREATED_AT, UPDATED_AT)
+		VALUES (#{memoId}, #{memberId}, #{novelId,jdbcType=NUMERIC}, #{memoDate,jdbcType=DATE},
+		        #{content,jdbcType=VARCHAR}, SYSTIMESTAMP, SYSTIMESTAMP)
 	</insert>
 
 	<update id="updateMemoContent">
@@ -170,10 +233,81 @@
 		   SET CONTENT = #{content,jdbcType=VARCHAR},
 		       UPDATED_AT = SYSTIMESTAMP
 		 WHERE MEMO_ID = #{memoId}
+		   AND MEMBER_ID = #{memberId}
 	</update>
 
 	<delete id="deleteMemo">
 		DELETE FROM WRITING_DAY_MEMO
 		 WHERE MEMO_ID = #{memoId}
+		   AND MEMBER_ID = #{memberId}
 	</delete>
+
+	<!-- ===================== WRITING_DAY_SNAPSHOT (v4.2 N3) ===================== -->
+
+	<sql id="snapshotColumns">
+		t.SNAPSHOT_ID, t.MEMBER_ID, t.NOVEL_ID, TRUNC(t.TARGET_DATE) AS TARGET_DATE, t.RULE_DAY_TYPE, t.RULE_SCOPE,
+		t.RULE_MEMO, t.WEEKEND_EXCLUDED
+	</sql>
+
+	<select id="selectSnapshots" resultType="com.ha.writerfilm.schedule.dto.DaySnapshotDto">
+		SELECT <include refid="snapshotColumns"/>
+		  FROM WRITING_DAY_SNAPSHOT t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND <include refid="targetScope"/>
+		   AND t.TARGET_DATE &gt;= #{from}
+		   AND t.TARGET_DATE &lt; #{to} + 1
+		 ORDER BY t.TARGET_DATE, t.NOVEL_ID NULLS FIRST
+	</select>
+
+	<select id="selectAllSnapshotsOfMember" resultType="com.ha.writerfilm.schedule.dto.DaySnapshotDto">
+		SELECT <include refid="snapshotColumns"/>
+		  FROM WRITING_DAY_SNAPSHOT t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND t.TARGET_DATE &gt;= #{from}
+		   AND t.TARGET_DATE &lt; #{to} + 1
+		 ORDER BY t.NOVEL_ID NULLS FIRST, t.TARGET_DATE
+	</select>
+
+	<!--
+		Oracle 11g 다건 INSERT: 인라인 뷰(UNION ALL)로 행을 만들고 바깥 SELECT에서 시퀀스를 채번한다.
+		UX_DAY_SNAPSHOT(MEMBER_ID, NVL(NOVEL_ID, -1), TARGET_DATE)과 같은 기준으로 이미 있는 행은 건너뛴다.
+	-->
+	<insert id="insertSnapshotsIfAbsent">
+		INSERT INTO WRITING_DAY_SNAPSHOT (SNAPSHOT_ID, MEMBER_ID, NOVEL_ID, TARGET_DATE, RULE_DAY_TYPE, RULE_SCOPE,
+		                                  RULE_MEMO, WEEKEND_EXCLUDED, CREATED_AT)
+		SELECT SEQ_DAY_SNAPSHOT_ID.NEXTVAL, v.MEMBER_ID, v.NOVEL_ID, v.TARGET_DATE, v.RULE_DAY_TYPE, v.RULE_SCOPE,
+		       v.RULE_MEMO, v.WEEKEND_EXCLUDED, SYSTIMESTAMP
+		  FROM (
+		<foreach collection="list" item="s" separator=" UNION ALL ">
+			SELECT CAST(#{s.memberId,jdbcType=NUMERIC} AS NUMBER(19)) AS MEMBER_ID,
+			       CAST(#{s.novelId,jdbcType=NUMERIC} AS NUMBER(19)) AS NOVEL_ID,
+			       CAST(#{s.targetDate,jdbcType=DATE} AS DATE) AS TARGET_DATE,
+			       CAST(#{s.ruleDayType,jdbcType=VARCHAR} AS VARCHAR2(10)) AS RULE_DAY_TYPE,
+			       CAST(#{s.ruleScope,jdbcType=VARCHAR} AS VARCHAR2(10)) AS RULE_SCOPE,
+			       CAST(#{s.ruleMemo,jdbcType=VARCHAR} AS VARCHAR2(200)) AS RULE_MEMO,
+			       CAST(#{s.weekendExcluded,jdbcType=NUMERIC} AS NUMBER(1)) AS WEEKEND_EXCLUDED
+			  FROM DUAL
+		</foreach>
+		       ) v
+		 WHERE NOT EXISTS (SELECT 1
+		                     FROM WRITING_DAY_SNAPSHOT x
+		                    WHERE x.MEMBER_ID = v.MEMBER_ID
+		                      AND NVL(x.NOVEL_ID, -1) = NVL(v.NOVEL_ID, -1)
+		                      AND x.TARGET_DATE = v.TARGET_DATE)
+	</insert>
+
+	<select id="selectEarliestWritingDate" resultType="java.time.LocalDate">
+		SELECT MIN(TRUNC(w.WRITING_DATE))
+		  FROM WRITING_LOG w
+		  JOIN NOVEL n ON n.NOVEL_ID = w.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="selectActiveNovelIds" resultType="long">
+		SELECT NOVEL_ID
+		  FROM NOVEL
+		 WHERE MEMBER_ID = #{memberId}
+		   AND IS_DELETED = 0
+		 ORDER BY NOVEL_ID
+	</select>
 </mapper>

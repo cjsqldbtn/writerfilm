@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { errorMessage } from '../api/client';
-import { NOVEL_STATUS_LABEL, novelApi, type Novel } from '../api/novels';
+import { contractsConflict, NOVEL_STATUS_LABEL, novelApi, type Novel, type NovelDeleteConflict } from '../api/novels';
 import { useNovels } from '../auth/NovelContext';
 import ChapterPanel from '../components/novels/ChapterPanel';
+import DeleteContractsModal from '../components/novels/DeleteContractsModal';
 import GoalCard from '../components/novels/GoalCard';
 import NovelCard from '../components/novels/NovelCard';
 import NovelFormModal from '../components/novels/NovelFormModal';
@@ -19,6 +20,10 @@ export default function NovelsPage() {
   const [editing, setEditing] = useState<Novel | null | undefined>(undefined);
   /** 목표 카드 재조회 트리거 */
   const [refreshKey, setRefreshKey] = useState(0);
+  /** 출판 계약 경고(409 CONTRACTS_EXIST) 확인 대기 중인 삭제 */
+  const [pendingDelete, setPendingDelete] = useState<{ novel: Novel; conflict: NovelDeleteConflict } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -49,22 +54,49 @@ export default function NovelsPage() {
     afterChange();
   };
 
+  const afterRemoved = (novel: Novel) => {
+    if (selected?.novelId === novel.novelId) {
+      const next = novels.find((n) => n.novelId !== novel.novelId);
+      select(next ? next.novelId : null);
+    }
+    afterChange();
+  };
+
   const remove = async (novel: Novel) => {
     const msg =
       `'${novel.title}' 작품을 삭제할까요?\n\n` +
-      `회차 ${novel.chapterCount}개와 원고, 집필 기록(잔디·스트릭), 작품 전용 일정이 모두 함께 삭제되며 되돌릴 수 없습니다.`;
+      `작품과 회차 ${novel.chapterCount}개가 목록·편집 화면에서 사라집니다.\n` +
+      `집필 기록(잔디·스트릭·통계)은 삭제되지 않고 그대로 남습니다.`;
     if (!window.confirm(msg)) return;
     setActionError(null);
     try {
       await novelApi.remove(novel.novelId);
-      if (selected?.novelId === novel.novelId) {
-        const next = novels.find((n) => n.novelId !== novel.novelId);
-        select(next ? next.novelId : null);
-      }
-      afterChange();
+      afterRemoved(novel);
     } catch (err) {
-      // 출판 계약이 있는 작품은 409와 안내 메시지가 온다
+      // 출판 계약이 있는 작품은 409(CONTRACTS_EXIST)와 계약 목록이 온다 → 경고 후 confirm=true로 다시 삭제
+      const conflict = contractsConflict(err);
+      if (conflict) {
+        setDeleteError(null);
+        setPendingDelete({ novel, conflict });
+        return;
+      }
       setActionError(errorMessage(err, '작품을 삭제하지 못했습니다.'));
+    }
+  };
+
+  const confirmRemove = async () => {
+    if (!pendingDelete) return;
+    const { novel } = pendingDelete;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await novelApi.remove(novel.novelId, true);
+      setPendingDelete(null);
+      afterRemoved(novel);
+    } catch (err) {
+      setDeleteError(errorMessage(err, '작품을 삭제하지 못했습니다.'));
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -163,6 +195,17 @@ export default function NovelsPage() {
             </div>
           )}
         </div>
+      )}
+
+      {pendingDelete && (
+        <DeleteContractsModal
+          novel={pendingDelete.novel}
+          conflict={pendingDelete.conflict}
+          busy={deleteBusy}
+          error={deleteError}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={confirmRemove}
+        />
       )}
 
       {editing !== undefined && (

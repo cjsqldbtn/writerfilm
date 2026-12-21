@@ -11,7 +11,7 @@ import com.ha.writerfilm.chapter.dto.ChapterSummaryDto;
 
 @Mapper
 public interface ChapterMapper {
-    /** 회차 번호 채번/재정렬을 직렬화하기 위한 작품 행 잠금 (SELECT ... FOR UPDATE) */
+    /** 회차 번호 채번/재정렬을 직렬화하기 위한 작품 행 잠금 (SELECT ... FOR UPDATE). 삭제된 작품이면 null */
     Long lockNovel(@Param("novelId") Long novelId);
 
     List<ChapterSummaryDto> findByNovelId(@Param("novelId") Long novelId);
@@ -21,6 +21,15 @@ public interface ChapterMapper {
     ChapterSummaryDto findSummaryById(@Param("chapterId") Long chapterId);
 
     ChapterDetailDto findDetailById(@Param("chapterId") Long chapterId);
+
+    /** 회원의 모든 회차 ID (삭제된 작품 포함) - 글자 수 기준 변경 시 재계산용 */
+    List<Long> findAllIdsByMember(@Param("memberId") Long memberId);
+
+    /** 작품 삭제 여부와 상관없이 회차 본문 조회 - 글자 수 재계산용 */
+    ChapterDetailDto findContentForRecount(@Param("chapterId") Long chapterId);
+
+    /** WORD_COUNT만 갱신 (UPDATED_AT 수정 토큰은 바꾸지 않음) */
+    int updateWordCountOnly(@Param("chapterId") Long chapterId, @Param("wordCount") int wordCount);
 
     int nextChapterNo(@Param("novelId") Long novelId);
 

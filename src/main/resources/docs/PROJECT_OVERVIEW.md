@@ -1,9 +1,9 @@
 # PROJECT_OVERVIEW — 웹소설 통합 집필 관리 시스템 (writerfilm)
 
-> 최종 갱신: 2026-12-21 · 기준 문서: 설계서 v4.1(통합본), `테이블 sql.txt`
+> 최종 갱신: 2026-12-21 · 기준 문서: 설계서 v4.2, `테이블 sql.txt`, `DB변경_v4.2.sql`
 
 개인 웹소설 작가 한 명이 여러 기기에서 작품 기획, 집필, 일정, 통계를 관리하는 웹 프로그램입니다(설계서 1장).
-현재 저장소에는 **1단계 MVP**(백엔드 API + React 화면)가 구현되어 있습니다.
+현재 저장소에는 **1단계 MVP**(백엔드 API + React 화면)와 v4.2 보완(사용자 설정, 작품 소프트 삭제, 과거 일정 스냅샷, 주말 제외, 기간 휴식 일괄 삭제, 월·연 집계)이 구현되어 있습니다.
 
 ---
 
@@ -41,18 +41,20 @@ writerfilm/
     │   │   └── typehandler/          LocalDate/LocalDateTime 변환 핸들러 (ojdbc6 대응)
     │   ├── security/                 SecurityConfig, JwtService, JwtAuthenticationFilter, MemberDetails(Service)
     │   ├── member/                   최초 계정 설정, 로그인, 내 정보 (AuthController, MemberController)
+    │   │   └── settings/             사용자 설정(MEMBER 컬럼): 최소 글자 수, 공백 포함, 마감일 포함, 주말 제외
     │   ├── novel/                    작품 CRUD, 상태 enum, 진행률 계산
     │   ├── chapter/                  회차 CRUD, 순서 변경, 자동 저장(충돌 감지)
-    │   ├── writinglog/               집필 로그 기록(MERGE)과 조회
+    │   ├── writinglog/               집필 로그 기록(MERGE), 조회, 월·연 집계(WritingLogSummary)
     │   ├── schedule/                 정기 휴식 규칙, 예외일, 기간 휴식, 날짜 메모, 캘린더
-    │   │   └── engine/               DayResolver: 날짜별 집필 가능 여부 판정(순수 로직)
+    │   │   ├── engine/               DayResolver: 날짜별 집필 가능 여부 판정(순수 로직, 스냅샷·주말 옵션 반영)
+    │   │   └── support/              SnapshotPlanner: 과거 일정 스냅샷 대상 계산
     │   ├── goal/                     D-Day, 일일 목표 (GoalCalculator)
     │   └── dashboard/                대시보드 집계
     │       └── habit/                집필 잔디, 스트릭 (StreakCalculator, HabitRestDays)
     ├── main/resources/
     │   ├── application.properties    DB/JWT 값은 secret.properties 또는 환경변수 (git 제외)
     │   ├── mapper/<모듈>/*.xml       MyBatis 매퍼
-    │   └── docs/                     설계서, ERD, DDL, 작업규칙, 이 문서들
+    │   └── docs/                     설계서, DDL, DB 변경 SQL, 작업규칙, 이 문서들
     └── test/java/com/ha/writerfilm/  모듈별 단위 테스트
 ```
 
@@ -76,7 +78,7 @@ frontend/
     │   ├── EditorPage             집필 에디터 (/editor/:chapterId)
     │   ├── CalendarPage           집필 일정 달력 & 휴식일
     │   ├── StatsPage              일별·작품별 집필 통계, 잔디
-    │   └── AccountPage            계정 정보
+    │   └── AccountPage            계정 정보, 집필 목표 및 스트릭 기준(사용자 설정)
     ├── components/<화면>/         화면별 컴포넌트
     │   └── editor/autosave.ts     자동 저장 세션 (디바운스, 동시 요청 1건, 충돌, 오프라인 임시 저장)
     └── lib/format.ts              숫자, 날짜, D-Day 표기
@@ -86,13 +88,14 @@ frontend/
 
 - **API**: `/api/...` 아래의 JSON REST입니다. `/api/auth/**`만 공개하고 나머지는 `Authorization: Bearer <JWT>`가 필요합니다.
 - **오류 응답**: `{ "status": 400, "message": "..." }`. 비즈니스 오류는 `ApiException`(400/403/404/409)을 던지고, 인증 실패는 401, 권한 없음은 403을 반환합니다.
-- **소유권**: 작품 단위 데이터는 반드시 `NovelAccessValidator.checkOwner`를 거칩니다. 작품이 없으면 404, 다른 회원의 작품이면 403입니다.
+- **소유권**: 작품 단위 데이터는 반드시 `NovelAccessValidator.checkOwner`를 거칩니다. 작품이 없거나 삭제(`IS_DELETED=1`)되었으면 404, 다른 회원의 작품이면 403입니다. 일정·메모·스냅샷은 모든 쿼리에 `MEMBER_ID` 조건을 둡니다.
+- **작품 삭제**: 소프트 삭제입니다. 삭제된 작품은 목록·대시보드·목표에서 숨기고, 집필 로그는 잔디·스트릭·통계에 그대로 포함합니다.
 - **날짜**: 오늘 날짜는 `LocalDate.now(clock)`로 구합니다(`app.time-zone=Asia/Seoul`). DTO에는 `LocalDate`/`LocalDateTime`을 쓰고 ISO 문자열로 직렬화합니다.
 - **MyBatis**: `map-underscore-to-camel-case=true`, `jdbc-type-for-null=NULL`을 씁니다. CLOB은 `jdbcType=CLOB`과 `ClobTypeHandler`로 매핑합니다.
 - **요일**: Java에서 월요일=1 ~ 일요일=7로 계산하며 `TO_CHAR(..,'D')`는 쓰지 않습니다(NLS 설정에 따라 달라짐).
-- **문자열 길이**: VARCHAR2 컬럼은 BYTE 단위라고 보고 UTF-8 바이트 길이도 함께 검증합니다(→ TODO 참고).
+- **문자열 길이**: VARCHAR2 컬럼은 BYTE 단위라고 보고 UTF-8 바이트 길이도 함께 검증합니다(v4.2 결정: CHAR 단위로 바꾸지 않음).
 
-## 4. API 목록 (MVP)
+## 4. API 목록
 
 | 모듈 | Method & Path | 설명 |
 |---|---|---|
@@ -100,19 +103,22 @@ frontend/
 | | `POST /api/auth/setup` | 최초 1회 계정 생성. 이미 있으면 409 |
 | | `POST /api/auth/login` | 로그인. `Authorization` 헤더로 JWT 발급 |
 | 회원 | `GET/PUT /api/members/me`, `PUT /api/members/me/password` | 내 정보, 필명 변경, 비밀번호 변경 |
-| 작품 | `GET/POST /api/novels`, `GET/PUT/DELETE /api/novels/{novelId}` | 작품 CRUD (진행률 포함) |
+| | `GET/PUT /api/members/me/settings` | 사용자 설정 (`minDailyCount`, `countSpaces`, `includeDeadlineDay`, `excludeWeekends`) |
+| 작품 | `GET/POST /api/novels`, `GET/PUT/DELETE /api/novels/{novelId}` | 작품 CRUD (진행률 포함). 삭제는 소프트 삭제이며, 계약이 있으면 409 `CONTRACTS_EXIST` + 계약 목록 → `?confirm=true`로 다시 요청 |
 | 회차 | `GET/POST /api/novels/{novelId}/chapters` | 회차 목록과 생성 |
 | | `PUT /api/novels/{novelId}/chapters/order` | 회차 순서 변경 |
 | | `GET/PUT/DELETE /api/chapters/{chapterId}` | 회차 상세, 제목 수정, 삭제 |
 | | `PUT /api/chapters/{chapterId}/content` | 자동 저장. `baseUpdatedAt`이 서버 값과 다르면 409 |
-| 집필 로그 | `GET /api/writing-logs?from&to&novelId` | 날짜별·작품별 추가/삭제/순증가 |
+| 집필 로그 | `GET /api/writing-logs?from&to&novelId` | 날짜별·작품별 추가/삭제/순증가 (`novelDeleted` 표시) |
+| | `GET /api/writing-logs/summary?unit=MONTH\|YEAR&from&to&novelId` | 월별·연도별 집계 (빈 기간은 0) |
 | 일정 | `GET/PUT /api/schedule/rules`, `DELETE /api/schedule/rules/{id}` | 정기 휴식 규칙(요일 토글) |
-| | `GET/POST /api/schedule/exceptions`, `POST /api/schedule/exceptions/range`, `PUT/DELETE /api/schedule/exceptions/{id}` | 일회성 휴식, 예외 집필일, 기간 휴식 |
+| | `GET/POST /api/schedule/exceptions`, `POST /api/schedule/exceptions/range`, `PUT/DELETE /api/schedule/exceptions/{id}` | 일회성 휴식, 예외 집필일, 기간 휴식(같은 `rangeGroupId`로 묶음) |
+| | `DELETE /api/schedule/exceptions/groups/{groupId}` | 기간 휴식 전체 삭제 |
 | | `GET/POST /api/schedule/memos`, `PUT/DELETE /api/schedule/memos/{id}` | 날짜별 메모 |
-| | `GET /api/schedule/calendar?year&month&novelId` | 월간 캘린더 (일정 유형과 메모) |
+| | `GET /api/schedule/calendar?year&month&novelId&includeNovelMemos` | 월간 캘린더 (일정 유형과 메모). `includeNovelMemos=true`면 전체 범위에 작품별 메모 포함 |
 | 목표 | `GET /api/novels/{novelId}/goal` | D-Day, 남은 집필 가능일, 일일 목표, 상태 |
 | 습관 | `GET /api/habit?from&to` | 잔디, 현재/최장 스트릭, 통계 |
-| 대시보드 | `GET /api/dashboard` | 요약, 작품 진행률, 마감 임박, 오늘 목표, 습관, 읽기 전용 캘린더, 최근 작업 |
+| 대시보드 | `GET /api/dashboard` | 요약, 작품 진행률, 마감 임박(지연 작품 우선 `important`, `todayRestDay`), 오늘 목표, 습관, 읽기 전용 캘린더, 최근 작업 |
 
 `novelId`가 없으면 **전체 작품 공통** 범위입니다(DB에서는 `NOVEL_ID IS NULL`).
 
@@ -133,13 +139,13 @@ npm run typecheck                     # tsc 타입 검사
 npm run build                         # dist/ 생성
 ```
 
-DB 스키마는 `docs/테이블 sql.txt`를 그대로 사용합니다. 코드에서 DDL을 실행하지 않습니다.
+DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql`로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
 
 ## 6. 관련 문서
 
-- `웹소설_통합_집필_관리_시스템_설계서_v4.1.md`: 기능 요구사항 (v4.0 본문과 v4.1 변경분을 하나로 통합한 문서)
-- `웹소설_통합_집필_관리_시스템_ERD_한글정의서_v4.1.md`: 테이블 정의(변경분)
-- `테이블 sql.txt`: Oracle DDL (스키마 기준)
+- `웹소설_통합_집필_관리_시스템_설계서_v4.2.md`: 기능 요구사항 (11.5에 v4.2 변경 요약)
+- `테이블 sql.txt`: Oracle 전체 DDL (스키마 기준, 한글 ERD 정의서는 v4.2부터 관리하지 않음)
+- `DB변경_v4.2.sql`: v4.1 DB → v4.2 변경 SQL
 - `작업규칙.md`: DB 변경, 의존성 추가, 범위 외 기능은 보고하고 승인을 받음
 - `DEVELOPMENT_LOG.md`: 진행 이력과 결정 사항 · `TODO.md`: 남은 작업
 - `v3.html`: UI 목업 (NovelStudio Pro v3)

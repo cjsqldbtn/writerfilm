@@ -25,7 +25,7 @@ const NAV: { group: string | null; items: NavItem[] }[] = [
       { to: '/stats', label: '일별·작품별 집필 통계', icon: BarChart3 },
     ],
   },
-  { group: '환경 설정', items: [{ to: '/account', label: '계정 정보', icon: UserCog }] },
+  { group: '환경 설정', items: [{ to: '/account', label: '계정 · 집필 설정', icon: UserCog }] },
 ];
 
 const TITLES: Record<string, string> = {
@@ -34,7 +34,7 @@ const TITLES: Record<string, string> = {
   '/editor': '집필 에디터',
   '/calendar': '집필 일정 달력 & 휴식일',
   '/stats': '일별·작품별 집필 통계',
-  '/account': '계정 정보',
+  '/account': '계정 · 집필 설정',
 };
 
 export default function AppLayout() {

@@ -44,7 +44,9 @@ export default function MonthGrid({ days, selectedDate, today, novelView, onSele
               onClick={() => onSelect(d.date)}
               aria-pressed={isSelected}
               aria-label={`${d.date} ${d.kindLabel}${d.conflict ? ', 설정 충돌' : ''}${memoCount ? `, 메모 ${memoCount}개` : ''}`}
-              title={`${d.sourceDescription}${d.reason ? ` · ${d.reason}` : ''}`}
+              title={`${d.sourceDescription}${d.reason ? ` · ${d.reason}` : ''}${
+                d.rangeGroupId != null && d.rangeStart && d.rangeEnd ? ` · 기간 ${d.rangeStart}~${d.rangeEnd}` : ''
+              }${d.snapshotApplied ? ' · 과거 일정(고정됨)' : ''}`}
               className={`relative p-1 sm:p-2 rounded-lg sm:rounded-xl border text-left min-h-[54px] sm:min-h-[76px] flex flex-col justify-between transition-all hover:shadow-sm ${
                 style.cell
               } ${isSelected ? 'ring-2 ring-indigo-500 ring-offset-1 ring-offset-white dark:ring-offset-slate-900' : isToday ? 'ring-1 ring-indigo-400' : ''}`}

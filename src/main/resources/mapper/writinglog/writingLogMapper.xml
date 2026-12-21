@@ -33,13 +33,18 @@
 		<result property="novelTitle" column="NOVEL_TITLE"/>
 		<result property="addedCount" column="ADDED_COUNT"/>
 		<result property="deletedCount" column="DELETED_COUNT"/>
+		<result property="novelDeleted" column="NOVEL_DELETED" javaType="boolean"/>
 	</resultMap>
 
-	<!-- 인덱스(IDX_WLOG_NOVEL_DATE) 활용을 위해 컬럼에 함수를 쓰지 않고 [from, to+1) 범위로 조회 -->
+	<!--
+		인덱스(IDX_WLOG_NOVEL_DATE) 활용을 위해 컬럼에 함수를 쓰지 않고 [from, to+1) 범위로 조회.
+		[N4] 삭제된 작품의 기록도 포함하고 NOVEL_DELETED(1/0)로 표시한다.
+	-->
 	<select id="findDailyByMember" resultMap="dailyRowMap">
 		SELECT TRUNC(l.WRITING_DATE) AS LOG_DATE,
 		       n.NOVEL_ID,
 		       n.TITLE AS NOVEL_TITLE,
+		       n.IS_DELETED AS NOVEL_DELETED,
 		       SUM(l.ADDED_COUNT) AS ADDED_COUNT,
 		       SUM(l.DELETED_COUNT) AS DELETED_COUNT
 		  FROM WRITING_LOG l
@@ -48,7 +53,28 @@
 		   AND l.WRITING_DATE &gt;= #{from}
 		   AND l.WRITING_DATE &lt; #{toExclusive}
 		   <if test="novelId != null">AND l.NOVEL_ID = #{novelId}</if>
-		 GROUP BY TRUNC(l.WRITING_DATE), n.NOVEL_ID, n.TITLE
+		 GROUP BY TRUNC(l.WRITING_DATE), n.NOVEL_ID, n.TITLE, n.IS_DELETED
 		 ORDER BY LOG_DATE, n.NOVEL_ID
+	</select>
+
+	<resultMap id="dailyTotalMap" type="com.ha.writerfilm.writinglog.dto.WritingLogDailyTotal">
+		<result property="date" column="LOG_DATE" javaType="java.time.LocalDate"/>
+		<result property="addedCount" column="ADDED_COUNT"/>
+		<result property="deletedCount" column="DELETED_COUNT"/>
+	</resultMap>
+
+	<!-- [B4] 기간 집계용 하루 합계 (회원의 모든 작품, 삭제된 작품 포함) -->
+	<select id="findDailyTotalsByMember" resultMap="dailyTotalMap">
+		SELECT TRUNC(l.WRITING_DATE) AS LOG_DATE,
+		       SUM(l.ADDED_COUNT) AS ADDED_COUNT,
+		       SUM(l.DELETED_COUNT) AS DELETED_COUNT
+		  FROM WRITING_LOG l
+		  JOIN NOVEL n ON n.NOVEL_ID = l.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
+		   AND l.WRITING_DATE &gt;= #{from}
+		   AND l.WRITING_DATE &lt; #{toExclusive}
+		   <if test="novelId != null">AND l.NOVEL_ID = #{novelId}</if>
+		 GROUP BY TRUNC(l.WRITING_DATE)
+		 ORDER BY LOG_DATE
 	</select>
 </mapper>

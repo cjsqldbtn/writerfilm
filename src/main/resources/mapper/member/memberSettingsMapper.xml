@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.member.settings.MemberSettingsMapper">
+
+	<sql id="settingsColumns">
+		MIN_DAILY_COUNT, COUNT_SPACES, INCLUDE_DEADLINE_DAY, EXCLUDE_WEEKENDS
+	</sql>
+
+	<select id="findByMemberId" resultType="com.ha.writerfilm.member.settings.MemberSettingsRow">
+		SELECT <include refid="settingsColumns"/>
+		  FROM MEMBER
+		 WHERE MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="findByMemberIdForUpdate" resultType="com.ha.writerfilm.member.settings.MemberSettingsRow">
+		SELECT <include refid="settingsColumns"/>
+		  FROM MEMBER
+		 WHERE MEMBER_ID = #{memberId}
+		   FOR UPDATE
+	</select>
+
+	<update id="update">
+		UPDATE MEMBER
+		   SET MIN_DAILY_COUNT = #{minDailyCount},
+		       COUNT_SPACES = #{countSpaces},
+		       INCLUDE_DEADLINE_DAY = #{includeDeadlineDay},
+		       EXCLUDE_WEEKENDS = #{excludeWeekends}
+		 WHERE MEMBER_ID = #{memberId}
+	</update>
+</mapper>

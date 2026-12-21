@@ -12,7 +12,16 @@
 		          FROM CHAPTER c
 		          JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID
 		         WHERE n.MEMBER_ID = #{memberId}
+		           AND n.IS_DELETED = 0
 		         ORDER BY c.UPDATED_AT DESC, c.CHAPTER_ID DESC)
 		 WHERE ROWNUM &lt;= #{limit}
+	</select>
+
+	<!-- 누적 집필량: 삭제된 작품의 회차도 포함 -->
+	<select id="selectTotalWordCount" resultType="long">
+		SELECT NVL(SUM(c.WORD_COUNT), 0)
+		  FROM CHAPTER c
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
 	</select>
 </mapper>

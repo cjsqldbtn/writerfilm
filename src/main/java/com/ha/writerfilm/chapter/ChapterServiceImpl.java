@@ -16,6 +16,7 @@ import com.ha.writerfilm.common.security.NovelAccessValidator;
 import com.ha.writerfilm.common.text.ByteLength;
 import com.ha.writerfilm.common.text.TextCounter;
 import com.ha.writerfilm.common.text.TextDiff;
+import com.ha.writerfilm.member.settings.MemberSettingsService;
 import com.ha.writerfilm.writinglog.WritingLogService;
 
 @Service
@@ -26,12 +27,14 @@ public class ChapterServiceImpl implements ChapterService {
     private final ChapterMapper mapper;
     private final NovelAccessValidator accessValidator;
     private final WritingLogService writingLogService;
+    private final MemberSettingsService settingsService;
 
     public ChapterServiceImpl(ChapterMapper mapper, NovelAccessValidator accessValidator,
-            WritingLogService writingLogService) {
+            WritingLogService writingLogService, MemberSettingsService settingsService) {
         this.mapper = mapper;
         this.accessValidator = accessValidator;
         this.writingLogService = writingLogService;
+        this.settingsService = settingsService;
     }
 
     @Override
@@ -48,13 +51,13 @@ public class ChapterServiceImpl implements ChapterService {
         String title = validTitle(request.getTitle());
         String content = request.getContent() == null ? "" : request.getContent();
 
-        mapper.lockNovel(novelId); // 동시 생성 시 CHAPTER_NO 중복 방지
+        lockNovel(novelId); // 동시 생성 시 CHAPTER_NO 중복 방지
         ChapterInsertParam param = new ChapterInsertParam();
         param.setNovelId(novelId);
         param.setChapterNo(mapper.nextChapterNo(novelId));
         param.setTitle(title);
         param.setContent(content);
-        param.setWordCount(TextCounter.countWithSpaces(content));
+        param.setWordCount(TextCounter.count(content, countSpaces(memberId)));
         mapper.insert(param);
 
         // 초기 본문도 오늘의 작성량(추가)으로 기록
@@ -108,7 +111,8 @@ public class ChapterServiceImpl implements ChapterService {
             throw new ChapterConflictException(chapterId, current.getUpdatedAt(), current.getWordCount());
         }
 
-        int wordCount = TextCounter.countWithSpaces(newContent);
+        boolean countSpaces = countSpaces(memberId);
+        int wordCount = TextCounter.count(newContent, countSpaces);
         int updated = mapper.updateContent(chapterId, newContent, wordCount, request.getBaseUpdatedAt());
         if (updated == 0) {
             // 조회 이후 다른 저장이 먼저 커밋된 경우
@@ -120,7 +124,8 @@ public class ChapterServiceImpl implements ChapterService {
         }
 
         // 조건부 UPDATE가 성공했으므로 oldContent는 baseUpdatedAt 시점의 본문이다.
-        TextDiff.Result diff = TextDiff.diffHtml(oldContent, newContent);
+        // 글자 수와 같은 기준(회원 공백 포함/제외 설정)으로 추가/삭제량을 계산한다.
+        TextDiff.Result diff = TextDiff.diffHtml(oldContent, newContent, countSpaces);
         writingLogService.record(current.getNovelId(), chapterId, diff.added(), diff.deleted());
 
         // DB에 저장된 TIMESTAMP 값을 그대로 다시 읽어 반환 (다음 저장의 토큰으로 정확히 왕복되도록)
@@ -133,7 +138,7 @@ public class ChapterServiceImpl implements ChapterService {
     @Transactional
     public void deleteChapter(Long memberId, Long chapterId) {
         ChapterSummaryDto chapter = loadOwnedSummary(memberId, chapterId);
-        mapper.lockNovel(chapter.getNovelId());
+        lockNovel(chapter.getNovelId());
         // 잠금 이후 최신 회차 번호로 다시 조회 (동시 순서 변경 대비)
         ChapterSummaryDto locked = mapper.findSummaryById(chapterId);
         if (locked == null) {
@@ -147,7 +152,7 @@ public class ChapterServiceImpl implements ChapterService {
     @Transactional
     public List<ChapterSummaryDto> reorder(Long memberId, Long novelId, List<Long> chapterIds) {
         accessValidator.checkOwner(memberId, novelId);
-        mapper.lockNovel(novelId);
+        lockNovel(novelId);
         ChapterOrderValidator.validate(chapterIds, mapper.findIdsByNovelId(novelId));
 
         // UNIQUE(NOVEL_ID, CHAPTER_NO) 충돌 방지: 임시 음수 → 1..n 재부여
@@ -157,6 +162,22 @@ public class ChapterServiceImpl implements ChapterService {
             mapper.updateChapterNo(novelId, id, no++);
         }
         return mapper.findByNovelId(novelId);
+    }
+
+    /**
+     * 회원 글자 수 기준 (MEMBER.COUNT_SPACES).
+     * 설정 변경(공백 기준 변경 시 전체 재계산)과 같은 회원 행 잠금을 잡아, 재계산 도중의 저장이
+     * 이전 기준으로 글자 수를 쓰지 않게 한다.
+     */
+    private boolean countSpaces(Long memberId) {
+        return settingsService.getForWrite(memberId).countSpaces();
+    }
+
+    /** 작품 행 잠금. 검증 이후 작품이 삭제되었으면 404 */
+    private void lockNovel(Long novelId) {
+        if (mapper.lockNovel(novelId) == null) {
+            throw ApiException.notFound("작품을 찾을 수 없습니다.");
+        }
     }
 
     private ChapterSummaryDto loadOwnedSummary(Long memberId, Long chapterId) {
