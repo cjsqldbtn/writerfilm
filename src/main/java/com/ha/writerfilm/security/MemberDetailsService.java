@@ -17,10 +17,10 @@ public class MemberDetailsService implements UserDetailsService {
     }
 
     @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        MemberDto mDto = memberMapper.getMemberDtoByEmail(email);
+    public UserDetails loadUserByUsername(String loginId) throws UsernameNotFoundException {
+        MemberDto mDto = memberMapper.findByLoginId(loginId);
         if (mDto == null) {
-            throw new UsernameNotFoundException("User not found with email: " + email);
+            throw new UsernameNotFoundException("사용자를 찾을 수 없습니다.");
         }
         return new MemberDetails(mDto);
     }

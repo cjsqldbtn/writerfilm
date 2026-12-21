@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.chapter.ChapterMapper">
+
+	<resultMap id="chapterDetailMap" type="com.ha.writerfilm.chapter.dto.ChapterDetailDto">
+		<id property="chapterId" column="CHAPTER_ID"/>
+		<result property="novelId" column="NOVEL_ID"/>
+		<result property="chapterNo" column="CHAPTER_NO"/>
+		<result property="title" column="TITLE"/>
+		<result property="content" column="CONTENT" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+		<result property="wordCount" column="WORD_COUNT"/>
+		<result property="updatedAt" column="UPDATED_AT"/>
+	</resultMap>
+
+	<select id="lockNovel" resultType="long">
+		SELECT NOVEL_ID FROM NOVEL WHERE NOVEL_ID = #{novelId} FOR UPDATE
+	</select>
+
+	<select id="findByNovelId" resultType="com.ha.writerfilm.chapter.dto.ChapterSummaryDto">
+		SELECT CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, WORD_COUNT, UPDATED_AT
+		  FROM CHAPTER
+		 WHERE NOVEL_ID = #{novelId}
+		 ORDER BY CHAPTER_NO
+	</select>
+
+	<select id="findIdsByNovelId" resultType="long">
+		SELECT CHAPTER_ID FROM CHAPTER WHERE NOVEL_ID = #{novelId}
+	</select>
+
+	<select id="findSummaryById" resultType="com.ha.writerfilm.chapter.dto.ChapterSummaryDto">
+		SELECT CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, WORD_COUNT, UPDATED_AT
+		  FROM CHAPTER
+		 WHERE CHAPTER_ID = #{chapterId}
+	</select>
+
+	<select id="findDetailById" resultMap="chapterDetailMap">
+		SELECT CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, CONTENT, WORD_COUNT, UPDATED_AT
+		  FROM CHAPTER
+		 WHERE CHAPTER_ID = #{chapterId}
+	</select>
+
+	<select id="nextChapterNo" resultType="int">
+		SELECT NVL(MAX(CHAPTER_NO), 0) + 1 FROM CHAPTER WHERE NOVEL_ID = #{novelId}
+	</select>
+
+	<insert id="insert" parameterType="com.ha.writerfilm.chapter.ChapterInsertParam">
+		<selectKey keyProperty="chapterId" resultType="long" order="BEFORE">
+			SELECT SEQ_CHAPTER_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO CHAPTER (CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, CONTENT, WORD_COUNT, UPDATED_AT)
+		VALUES (#{chapterId}, #{novelId}, #{chapterNo}, #{title}, #{content,jdbcType=CLOB}, #{wordCount}, SYSTIMESTAMP)
+	</insert>
+
+	<!-- 제목(메타데이터) 수정은 본문 수정 토큰(UPDATED_AT)을 바꾸지 않는다: 에디터 자동 저장과 충돌하지 않도록 -->
+	<update id="updateTitle">
+		UPDATE CHAPTER SET TITLE = #{title} WHERE CHAPTER_ID = #{chapterId}
+	</update>
+
+	<update id="updateContent">
+		UPDATE CHAPTER
+		   SET CONTENT = #{content,jdbcType=CLOB},
+		       WORD_COUNT = #{wordCount},
+		       UPDATED_AT = SYSTIMESTAMP
+		 WHERE CHAPTER_ID = #{chapterId}
+		   AND UPDATED_AT = #{baseUpdatedAt}
+	</update>
+
+	<delete id="delete">
+		DELETE FROM CHAPTER WHERE CHAPTER_ID = #{chapterId}
+	</delete>
+
+	<!-- Oracle은 UNIQUE 제약을 문장 단위로 검사하므로 단일 UPDATE로 번호를 당길 수 있다 -->
+	<update id="shiftDownAfter">
+		UPDATE CHAPTER
+		   SET CHAPTER_NO = CHAPTER_NO - 1
+		 WHERE NOVEL_ID = #{novelId}
+		   AND CHAPTER_NO &gt; #{chapterNo}
+	</update>
+
+	<update id="negateChapterNos">
+		UPDATE CHAPTER SET CHAPTER_NO = -CHAPTER_NO WHERE NOVEL_ID = #{novelId} AND CHAPTER_NO &gt; 0
+	</update>
+
+	<update id="updateChapterNo">
+		UPDATE CHAPTER
+		   SET CHAPTER_NO = #{chapterNo}
+		 WHERE CHAPTER_ID = #{chapterId}
+		   AND NOVEL_ID = #{novelId}
+	</update>
+</mapper>

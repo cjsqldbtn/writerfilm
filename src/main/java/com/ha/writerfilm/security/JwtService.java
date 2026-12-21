@@ -9,11 +9,13 @@ import org.springframework.stereotype.Component;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import io.jsonwebtoken.security.SecurityException;
 import lombok.extern.slf4j.Slf4j;
 
 @Component
@@ -30,7 +32,7 @@ public class JwtService { // Provider 역할
         this.expirationMs = expirationMs;
     }
 
-    public String createToken(String username, String role, Integer memberId) {
+    public String createToken(String username, String role, Long memberId) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expirationMs);
 
@@ -65,6 +67,9 @@ public class JwtService { // Provider 역할
             log.warn("만료된 JWT 토큰입니다.");
         } catch (UnsupportedJwtException e) {
             log.warn("지원되지 않는 JWT 토큰입니다.");
+        } catch (JwtException e) {
+            // 서명 불일치(SignatureException), Base64 디코딩 오류 등 그 밖의 JJWT 예외
+            log.warn("유효하지 않은 JWT 토큰입니다.");
         } catch (IllegalArgumentException e) {
             log.warn("JWT 토큰이 잘못되었습니다.");
         }

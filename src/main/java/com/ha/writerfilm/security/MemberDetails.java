@@ -17,6 +17,10 @@ public class MemberDetails implements UserDetails {
         this.mDto = mDto;
     }
 
+    public Long getMemberId() {
+        return mDto.getMemberId();
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return List.of(new SimpleGrantedAuthority(mDto.getRole()));

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.member.MemberMapper">
+
+	<resultMap id="memberResultMap" type="com.ha.writerfilm.member.dto.MemberDto">
+		<id property="memberId" column="MEMBER_ID" />
+		<result property="loginId" column="LOGIN_ID" />
+		<result property="passwordHash" column="PASSWORD_HASH" />
+		<result property="penName" column="PENNAME" />
+		<result property="role" column="ROLE" />
+	</resultMap>
+
+	<select id="findByLoginId" resultMap="memberResultMap">
+		SELECT MEMBER_ID, LOGIN_ID, PASSWORD_HASH, PENNAME, ROLE
+		FROM MEMBER
+		WHERE LOGIN_ID = #{loginId}
+	</select>
+
+	<select id="findById" resultMap="memberResultMap">
+		SELECT MEMBER_ID, LOGIN_ID, PASSWORD_HASH, PENNAME, ROLE
+		FROM MEMBER
+		WHERE MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="countMembers" resultType="int">
+		SELECT COUNT(*) FROM MEMBER
+	</select>
+
+	<!-- 최초 계정 설정 동시 요청 직렬화: 트랜잭션 종료 시 해제 -->
+	<update id="lockMemberTable">
+		LOCK TABLE MEMBER IN EXCLUSIVE MODE
+	</update>
+
+	<insert id="insertMember" parameterType="com.ha.writerfilm.member.dto.MemberDto">
+		<selectKey keyProperty="memberId" resultType="long" order="BEFORE">
+			SELECT SEQ_MEMBER_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO MEMBER (MEMBER_ID, LOGIN_ID, PASSWORD_HASH, PENNAME, ROLE)
+		VALUES (#{memberId}, #{loginId}, #{passwordHash}, #{penName}, #{role})
+	</insert>
+
+	<update id="updatePenName">
+		UPDATE MEMBER
+		SET PENNAME = #{penName}
+		WHERE MEMBER_ID = #{memberId}
+	</update>
+
+	<update id="updatePasswordHash">
+		UPDATE MEMBER
+		SET PASSWORD_HASH = #{passwordHash}
+		WHERE MEMBER_ID = #{memberId}
+	</update>
+</mapper>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.novel.NovelMapper">
+
+	<sql id="novelColumns">
+		n.NOVEL_ID, n.TITLE, n.TARGET_WORD_COUNT, n.DEADLINE, n.STATUS,
+		NVL(c.CURRENT_WORD_COUNT, 0) AS CURRENT_WORD_COUNT,
+		NVL(c.CHAPTER_COUNT, 0) AS CHAPTER_COUNT
+	</sql>
+
+	<select id="findByMemberId" resultType="com.ha.writerfilm.novel.dto.NovelDto">
+		SELECT <include refid="novelColumns"/>
+		  FROM NOVEL n
+		  LEFT JOIN (SELECT ch.NOVEL_ID, SUM(ch.WORD_COUNT) AS CURRENT_WORD_COUNT, COUNT(*) AS CHAPTER_COUNT
+		               FROM CHAPTER ch
+		              WHERE ch.NOVEL_ID IN (SELECT NOVEL_ID FROM NOVEL WHERE MEMBER_ID = #{memberId})
+		              GROUP BY ch.NOVEL_ID) c
+		    ON c.NOVEL_ID = n.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
+		 ORDER BY n.NOVEL_ID DESC
+	</select>
+
+	<select id="findById" resultType="com.ha.writerfilm.novel.dto.NovelDto">
+		SELECT <include refid="novelColumns"/>
+		  FROM NOVEL n
+		  LEFT JOIN (SELECT ch.NOVEL_ID, SUM(ch.WORD_COUNT) AS CURRENT_WORD_COUNT, COUNT(*) AS CHAPTER_COUNT
+		               FROM CHAPTER ch
+		              WHERE ch.NOVEL_ID = #{novelId}
+		              GROUP BY ch.NOVEL_ID) c
+		    ON c.NOVEL_ID = n.NOVEL_ID
+		 WHERE n.NOVEL_ID = #{novelId}
+	</select>
+
+	<insert id="insert" parameterType="com.ha.writerfilm.novel.NovelInsertParam">
+		<selectKey keyProperty="novelId" resultType="long" order="BEFORE">
+			SELECT SEQ_NOVEL_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO NOVEL (NOVEL_ID, MEMBER_ID, TITLE, TARGET_WORD_COUNT, DEADLINE, STATUS)
+		VALUES (#{novelId}, #{memberId}, #{title}, #{targetWordCount}, #{deadline}, #{status})
+	</insert>
+
+	<update id="update">
+		UPDATE NOVEL
+		   SET TITLE = #{title},
+		       TARGET_WORD_COUNT = #{targetWordCount},
+		       DEADLINE = #{deadline}
+		       <if test="status != null">, STATUS = #{status}</if>
+		 WHERE NOVEL_ID = #{novelId}
+	</update>
+
+	<delete id="delete">
+		DELETE FROM NOVEL WHERE NOVEL_ID = #{novelId}
+	</delete>
+</mapper>

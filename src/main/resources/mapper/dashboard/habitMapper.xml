@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.dashboard.habit.HabitMapper">
+
+	<resultMap id="dailyTotalMap" type="com.ha.writerfilm.dashboard.habit.dto.DailyTotalRow">
+		<result property="date" column="LOG_DATE" javaType="java.time.LocalDate"/>
+		<result property="addedCount" column="ADDED_COUNT"/>
+		<result property="deletedCount" column="DELETED_COUNT"/>
+	</resultMap>
+
+	<!-- 잔디는 총 추가 글자 수 기준(설계서 5.7). 인덱스 활용을 위해 [from, toExclusive) 범위 조건 -->
+	<select id="selectDailyTotals" resultMap="dailyTotalMap">
+		SELECT TRUNC(l.WRITING_DATE) AS LOG_DATE,
+		       SUM(l.ADDED_COUNT) AS ADDED_COUNT,
+		       SUM(l.DELETED_COUNT) AS DELETED_COUNT
+		  FROM WRITING_LOG l
+		  JOIN NOVEL n ON n.NOVEL_ID = l.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
+		   AND l.WRITING_DATE &gt;= #{from}
+		   AND l.WRITING_DATE &lt; #{toExclusive}
+		 GROUP BY TRUNC(l.WRITING_DATE)
+		 ORDER BY LOG_DATE
+	</select>
+
+	<!-- 휴식일 판정 대상 작품: 기획 중/집필 중 (휴재·완결 작품 제외) -->
+	<select id="selectActiveNovelIds" resultType="java.lang.Long">
+		SELECT n.NOVEL_ID
+		  FROM NOVEL n
+		 WHERE n.MEMBER_ID = #{memberId}
+		   AND n.STATUS IN ('PLANNING', 'WRITING')
+		 ORDER BY n.NOVEL_ID
+	</select>
+</mapper>

@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.schedule.ScheduleMapper">
+
+	<!-- 조회 대상: 전체 공통 + (novelId가 있으면) 해당 작품 -->
+	<sql id="targetScope">
+		<choose>
+			<when test="novelId != null">(NOVEL_ID IS NULL OR NOVEL_ID = #{novelId})</when>
+			<otherwise>NOVEL_ID IS NULL</otherwise>
+		</choose>
+	</sql>
+
+	<!-- 범위 일치: NULL-safe 비교 (jdbc-type-for-null 설정과 무관하도록 동적 SQL 사용) -->
+	<sql id="exactScope">
+		<choose>
+			<when test="novelId != null">NOVEL_ID = #{novelId}</when>
+			<otherwise>NOVEL_ID IS NULL</otherwise>
+		</choose>
+	</sql>
+
+	<!-- ===================== WRITING_DAY_RULE ===================== -->
+
+	<sql id="ruleColumns">
+		RULE_ID, NOVEL_ID, DAY_OF_WEEK, DAY_TYPE, MEMO, IS_ACTIVE
+	</sql>
+
+	<select id="selectActiveRules" resultType="com.ha.writerfilm.schedule.dto.DayRuleDto">
+		SELECT <include refid="ruleColumns"/>
+		  FROM WRITING_DAY_RULE
+		 WHERE IS_ACTIVE = 1
+		   AND <include refid="targetScope"/>
+		 ORDER BY DAY_OF_WEEK, NOVEL_ID NULLS FIRST, RULE_ID
+	</select>
+
+	<select id="selectActiveRulesInScope" resultType="com.ha.writerfilm.schedule.dto.DayRuleDto">
+		SELECT <include refid="ruleColumns"/>
+		  FROM WRITING_DAY_RULE
+		 WHERE IS_ACTIVE = 1
+		   AND DAY_OF_WEEK = #{dayOfWeek}
+		   AND <include refid="exactScope"/>
+		 ORDER BY RULE_ID DESC
+	</select>
+
+	<select id="selectRuleById" resultType="com.ha.writerfilm.schedule.dto.DayRuleDto">
+		SELECT <include refid="ruleColumns"/>
+		  FROM WRITING_DAY_RULE
+		 WHERE RULE_ID = #{ruleId}
+	</select>
+
+	<insert id="insertRule" parameterType="com.ha.writerfilm.schedule.dto.DayRuleDto">
+		<selectKey keyProperty="ruleId" resultType="long" order="BEFORE">
+			SELECT SEQ_DAY_RULE_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO WRITING_DAY_RULE (RULE_ID, NOVEL_ID, DAY_OF_WEEK, DAY_TYPE, MEMO, IS_ACTIVE)
+		VALUES (#{ruleId}, #{novelId,jdbcType=NUMERIC}, #{dayOfWeek}, #{dayType,jdbcType=VARCHAR},
+		        #{memo,jdbcType=VARCHAR}, 1)
+	</insert>
+
+	<update id="updateRule">
+		UPDATE WRITING_DAY_RULE
+		   SET DAY_TYPE = #{dayType,jdbcType=VARCHAR},
+		       MEMO = #{memo,jdbcType=VARCHAR}
+		 WHERE RULE_ID = #{ruleId}
+		   AND IS_ACTIVE = 1
+	</update>
+
+	<update id="deactivateRule">
+		UPDATE WRITING_DAY_RULE
+		   SET IS_ACTIVE = 0
+		 WHERE RULE_ID = #{ruleId}
+		   AND IS_ACTIVE = 1
+	</update>
+
+	<!-- ===================== WRITING_DAY_EXCEPTION ===================== -->
+
+	<sql id="exceptionColumns">
+		EXCEPTION_ID, NOVEL_ID, TARGET_DATE, DAY_TYPE, REASON, MEMO, IS_ACTIVE
+	</sql>
+
+	<!-- TARGET_DATE는 날짜만 저장하지만 시각이 섞인 데이터에도 안전하도록 반열린 구간으로 비교 -->
+	<select id="selectActiveExceptions" resultType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
+		SELECT <include refid="exceptionColumns"/>
+		  FROM WRITING_DAY_EXCEPTION
+		 WHERE IS_ACTIVE = 1
+		   AND <include refid="targetScope"/>
+		   AND TARGET_DATE &gt;= #{from}
+		   AND TARGET_DATE &lt; #{to} + 1
+		 ORDER BY TARGET_DATE, NOVEL_ID NULLS FIRST, EXCEPTION_ID
+	</select>
+
+	<select id="selectActiveExceptionDatesInScope" resultType="java.time.LocalDate">
+		SELECT DISTINCT TRUNC(TARGET_DATE) AS TARGET_DATE
+		  FROM WRITING_DAY_EXCEPTION
+		 WHERE IS_ACTIVE = 1
+		   AND <include refid="exactScope"/>
+		   AND TARGET_DATE &gt;= #{from}
+		   AND TARGET_DATE &lt; #{to} + 1
+		<if test="excludeId != null">
+		   AND EXCEPTION_ID &lt;&gt; #{excludeId}
+		</if>
+		 ORDER BY TARGET_DATE
+	</select>
+
+	<select id="selectExceptionById" resultType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
+		SELECT <include refid="exceptionColumns"/>
+		  FROM WRITING_DAY_EXCEPTION
+		 WHERE EXCEPTION_ID = #{exceptionId}
+	</select>
+
+	<insert id="insertException" parameterType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
+		<selectKey keyProperty="exceptionId" resultType="long" order="BEFORE">
+			SELECT SEQ_DAY_EX_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO WRITING_DAY_EXCEPTION (EXCEPTION_ID, NOVEL_ID, TARGET_DATE, DAY_TYPE, REASON, MEMO, IS_ACTIVE)
+		VALUES (#{exceptionId}, #{novelId,jdbcType=NUMERIC}, #{targetDate,jdbcType=DATE},
+		        #{dayType,jdbcType=VARCHAR}, #{reason,jdbcType=VARCHAR}, #{memo,jdbcType=VARCHAR}, 1)
+	</insert>
+
+	<update id="updateException" parameterType="com.ha.writerfilm.schedule.dto.DayExceptionDto">
+		UPDATE WRITING_DAY_EXCEPTION
+		   SET TARGET_DATE = #{targetDate,jdbcType=DATE},
+		       DAY_TYPE = #{dayType,jdbcType=VARCHAR},
+		       REASON = #{reason,jdbcType=VARCHAR},
+		       MEMO = #{memo,jdbcType=VARCHAR}
+		 WHERE EXCEPTION_ID = #{exceptionId}
+		   AND IS_ACTIVE = 1
+	</update>
+
+	<update id="deactivateException">
+		UPDATE WRITING_DAY_EXCEPTION
+		   SET IS_ACTIVE = 0
+		 WHERE EXCEPTION_ID = #{exceptionId}
+		   AND IS_ACTIVE = 1
+	</update>
+
+	<!-- ===================== WRITING_DAY_MEMO ===================== -->
+
+	<sql id="memoColumns">
+		MEMO_ID, NOVEL_ID, MEMO_DATE, CONTENT, CREATED_AT, UPDATED_AT
+	</sql>
+
+	<select id="selectMemos" resultType="com.ha.writerfilm.schedule.dto.DayMemoDto">
+		SELECT <include refid="memoColumns"/>
+		  FROM WRITING_DAY_MEMO
+		 WHERE <include refid="targetScope"/>
+		   AND MEMO_DATE &gt;= #{from}
+		   AND MEMO_DATE &lt; #{to} + 1
+		 ORDER BY MEMO_DATE, NOVEL_ID NULLS FIRST, MEMO_ID
+	</select>
+
+	<select id="selectMemoById" resultType="com.ha.writerfilm.schedule.dto.DayMemoDto">
+		SELECT <include refid="memoColumns"/>
+		  FROM WRITING_DAY_MEMO
+		 WHERE MEMO_ID = #{memoId}
+	</select>
+
+	<insert id="insertMemo" parameterType="com.ha.writerfilm.schedule.dto.DayMemoDto">
+		<selectKey keyProperty="memoId" resultType="long" order="BEFORE">
+			SELECT SEQ_DAY_MEMO_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO WRITING_DAY_MEMO (MEMO_ID, NOVEL_ID, MEMO_DATE, CONTENT, CREATED_AT, UPDATED_AT)
+		VALUES (#{memoId}, #{novelId,jdbcType=NUMERIC}, #{memoDate,jdbcType=DATE}, #{content,jdbcType=VARCHAR},
+		        SYSTIMESTAMP, SYSTIMESTAMP)
+	</insert>
+
+	<update id="updateMemoContent">
+		UPDATE WRITING_DAY_MEMO
+		   SET CONTENT = #{content,jdbcType=VARCHAR},
+		       UPDATED_AT = SYSTIMESTAMP
+		 WHERE MEMO_ID = #{memoId}
+	</update>
+
+	<delete id="deleteMemo">
+		DELETE FROM WRITING_DAY_MEMO
+		 WHERE MEMO_ID = #{memoId}
+	</delete>
+</mapper>

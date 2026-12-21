@@ -1,0 +1,160 @@
+package com.ha.writerfilm.dashboard.habit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+class StreakCalculatorTest {
+    private static final int MIN = StreakCalculator.DEFAULT_MIN_DAILY_COUNT;
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 21);
+
+    private final Map<LocalDate, DailyAmount> amounts = new HashMap<>();
+    private final Set<LocalDate> rest = new HashSet<>();
+
+    private void write(int daysAgo, long added) {
+        amounts.put(TODAY.minusDays(daysAgo), new DailyAmount(added, 0));
+    }
+
+    private void rest(int daysAgo) {
+        rest.add(TODAY.minusDays(daysAgo));
+    }
+
+    private int current() {
+        return StreakCalculator.currentStreak(TODAY, TODAY.minusDays(730), amounts, rest, MIN);
+    }
+
+    @Test
+    void 연속_집필() {
+        write(0, 500);
+        write(1, 100);
+        write(2, 3000);
+        assertEquals(3, current());
+    }
+
+    @Test
+    void 오늘_미달이어도_스트릭은_끊기지_않는다() {
+        write(0, 50);
+        write(1, 200);
+        write(2, 200);
+        assertEquals(2, current());
+    }
+
+    @Test
+    void 휴식일이_아닌_날_미달이면_끊긴다() {
+        write(1, 200);
+        write(2, 99); // 기준 미달
+        write(3, 200);
+        assertEquals(1, current());
+    }
+
+    @Test
+    void 휴식일은_스트릭을_늘리지도_끊지도_않는다() {
+        write(1, 200);
+        rest(2);
+        rest(3);
+        write(4, 200);
+        assertEquals(2, current());
+    }
+
+    @Test
+    void 휴식일에_집필해도_스트릭은_늘지_않고_유지된다() {
+        write(1, 200);
+        rest(2);
+        write(2, 500);
+        write(3, 200);
+        assertEquals(2, current());
+    }
+
+    @Test
+    void 오늘이_휴식일이면_오늘_집필은_스트릭에_더하지_않는다() {
+        rest(0);
+        write(0, 500);
+        write(1, 200);
+        assertEquals(1, current());
+    }
+
+    @Test
+    void 기록이_없으면_0() {
+        assertEquals(0, current());
+    }
+
+    @Test
+    void 조회_시작일_이전은_보지_않는다() {
+        for (int i = 0; i < 10; i++) {
+            write(i, 200);
+        }
+        assertEquals(5, StreakCalculator.currentStreak(TODAY, TODAY.minusDays(4), amounts, rest, MIN));
+    }
+
+    @Test
+    void 기간_통계() {
+        // 기간: 오늘 포함 최근 7일 (6일 전 ~ 오늘)
+        write(6, 1000); // 집필
+        write(5, 50); // 미달 → 미집필, 스트릭 끊김
+        rest(4); // 휴식 미집필
+        rest(3);
+        write(3, 300); // 휴식일 집필
+        write(2, 200);
+        write(1, 100);
+        amounts.put(TODAY, new DailyAmount(10, 5)); // 오늘 미달 (아직 확정 아님)
+        amounts.put(TODAY.minusDays(2), new DailyAmount(200, 40));
+
+        HabitStats s = StreakCalculator.windowStats(TODAY.minusDays(30), TODAY.minusDays(6), TODAY, TODAY, amounts,
+                rest, MIN);
+
+        assertEquals(4, s.writingDays()); // 6,3,2,1일 전
+        assertEquals(2, s.restDays());
+        assertEquals(1, s.restWritingDays());
+        assertEquals(1, s.restIdleDays());
+        // 집필 가능일: 6,5,2,1일 전 (오늘은 미달이라 제외)
+        assertEquals(4, s.writableDays());
+        assertEquals(3, s.writingOnWritableDays());
+        assertEquals(1, s.missedDays());
+        assertEquals(75.0, s.writingRate());
+        assertEquals(1000 + 50 + 300 + 200 + 100 + 10, s.totalAdded());
+        assertEquals(45, s.totalDeleted());
+        assertEquals(s.totalAdded() - 45, s.net());
+        assertEquals(1000, s.maxPerDay());
+        assertEquals(Math.round(1660 / 4.0), s.avgPerWritingDay());
+        // 3일 전(휴식일 집필)은 스트릭에 더하지 않으므로 2일 전 ~ 어제 = 2일 연속
+        assertEquals(2, s.longestStreak());
+    }
+
+    @Test
+    void 최장_스트릭은_기간_이전에서_이어진_기록을_포함한다() {
+        for (int i = 1; i <= 10; i++) {
+            write(i, 200);
+        }
+        HabitStats s = StreakCalculator.windowStats(TODAY.minusDays(30), TODAY.minusDays(2), TODAY, TODAY, amounts,
+                rest, MIN);
+        assertEquals(10, s.longestStreak());
+        assertEquals(2, s.writingDays());
+    }
+
+    @Test
+    void 미래_날짜는_집계하지_않는다() {
+        rest(-3); // 미래 휴식일
+        HabitStats s = StreakCalculator.windowStats(TODAY.minusDays(10), TODAY.plusDays(1), TODAY.plusDays(5), TODAY,
+                amounts, rest, MIN);
+        assertEquals(0, s.restDays());
+        assertEquals(0, s.writableDays());
+        assertNull(s.writingRate());
+    }
+
+    @Test
+    void 오늘_기준량_달성하면_집필_가능일과_집필일에_포함() {
+        write(0, 100);
+        HabitStats s = StreakCalculator.windowStats(TODAY, TODAY, TODAY, TODAY, amounts, rest, MIN);
+        assertEquals(1, s.writableDays());
+        assertEquals(1, s.writingDays());
+        assertEquals(100.0, s.writingRate());
+        assertEquals(1, s.longestStreak());
+    }
+}

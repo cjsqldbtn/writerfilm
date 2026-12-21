@@ -11,12 +11,18 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
-import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-@Component
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Bearer 토큰을 검증해 SecurityContext에 인증 정보를 넣는다.
+ * SecurityConfig에서만 생성한다 (@Component로 등록하면 서블릿 필터 체인에 중복 등록된다).
+ */
+@Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtSvc;
     private final UserDetailsService userDetailsService;
@@ -32,20 +38,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = extractBearerToken(request);
 
         if (token != null
-                && jwtSvc.validateToken(token)
-                && SecurityContextHolder.getContext().getAuthentication() == null) {
+                && SecurityContextHolder.getContext().getAuthentication() == null
+                && jwtSvc.validateToken(token)) {
+            try {
+                String username = jwtSvc.getUsername(token);
+                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
-            String username = jwtSvc.getUsername(token);
-            UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                        userDetails,
+                        null,
+                        userDetails.getAuthorities());
+                authentication.setDetails(
+                        new WebAuthenticationDetailsSource().buildDetails(request));
 
-            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                    userDetails,
-                    null,
-                    userDetails.getAuthorities());
-            authentication.setDetails(
-                    new WebAuthenticationDetailsSource().buildDetails(request));
-
-            SecurityContextHolder.getContext().setAuthentication(authentication);
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (UsernameNotFoundException e) {
+                // 토큰은 유효하지만 계정이 더 이상 없으면 미인증 상태로 진행 (보호된 API는 401)
+                log.warn("토큰의 사용자를 찾을 수 없습니다.");
+                SecurityContextHolder.clearContext();
+            } catch (RuntimeException e) {
+                // 토큰 처리 중 예상치 못한 오류는 500으로 새지 않게 미인증 상태로 진행 (공개 API는 정상 처리)
+                log.warn("JWT 인증 처리 중 오류: {}", e.getClass().getSimpleName());
+                SecurityContextHolder.clearContext();
+            }
         }
 
         filterChain.doFilter(request, response);

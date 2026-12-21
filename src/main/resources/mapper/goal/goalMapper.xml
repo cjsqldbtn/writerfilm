@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.goal.GoalMapper">
+
+	<!-- 작품별 현재 글자 수(SUM CHAPTER.WORD_COUNT) + 오늘 추가/삭제량(SUM WRITING_LOG)을 한 번에 집계 -->
+	<select id="selectGoalRows" resultType="com.ha.writerfilm.goal.dto.GoalNovelRow">
+		SELECT n.NOVEL_ID, n.TITLE, n.STATUS, n.TARGET_WORD_COUNT, n.DEADLINE,
+		       NVL(c.CURRENT_WORD_COUNT, 0) AS CURRENT_WORD_COUNT,
+		       NVL(l.TODAY_ADDED, 0) AS TODAY_ADDED,
+		       NVL(l.TODAY_DELETED, 0) AS TODAY_DELETED
+		  FROM NOVEL n
+		  LEFT JOIN (SELECT ch.NOVEL_ID, SUM(ch.WORD_COUNT) AS CURRENT_WORD_COUNT
+		               FROM CHAPTER ch
+		               JOIN NOVEL cn ON cn.NOVEL_ID = ch.NOVEL_ID
+		              WHERE cn.MEMBER_ID = #{memberId}
+		              <if test="novelId != null">AND ch.NOVEL_ID = #{novelId}</if>
+		              GROUP BY ch.NOVEL_ID) c
+		    ON c.NOVEL_ID = n.NOVEL_ID
+		  LEFT JOIN (SELECT wl.NOVEL_ID,
+		                    SUM(wl.ADDED_COUNT) AS TODAY_ADDED,
+		                    SUM(wl.DELETED_COUNT) AS TODAY_DELETED
+		               FROM WRITING_LOG wl
+		               JOIN NOVEL ln ON ln.NOVEL_ID = wl.NOVEL_ID
+		              WHERE ln.MEMBER_ID = #{memberId}
+		                AND wl.WRITING_DATE &gt;= #{today}
+		                AND wl.WRITING_DATE &lt; #{tomorrow}
+		              <if test="novelId != null">AND wl.NOVEL_ID = #{novelId}</if>
+		              GROUP BY wl.NOVEL_ID) l
+		    ON l.NOVEL_ID = n.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
+		 <if test="novelId != null">AND n.NOVEL_ID = #{novelId}</if>
+		 ORDER BY n.NOVEL_ID DESC
+	</select>
+</mapper>

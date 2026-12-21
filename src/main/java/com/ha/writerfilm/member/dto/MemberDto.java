@@ -10,7 +10,7 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class MemberDto {
-    Integer memberId;
+    Long memberId;
     String loginId;
     String passwordHash;
     String penName;

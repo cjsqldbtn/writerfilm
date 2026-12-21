@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.writinglog.WritingLogMapper">
+
+	<!--
+		설계서 5.7 "에디터 변경 이벤트는 일정 시간 단위로 묶어 기록":
+		(NOVEL_ID, CHAPTER_ID, WRITING_DATE) 하루 단위 한 행에 추가/삭제량을 누적한다.
+		WRITING_DATE는 앱 시간대 기준 날짜(자정)로 저장한다.
+	-->
+	<update id="mergeLog">
+		MERGE INTO WRITING_LOG t
+		USING (SELECT #{novelId} AS NOVEL_ID,
+		              #{chapterId} AS CHAPTER_ID,
+		              #{writingDate} AS WRITING_DATE
+		         FROM DUAL) s
+		   ON (t.NOVEL_ID = s.NOVEL_ID
+		       AND t.CHAPTER_ID = s.CHAPTER_ID
+		       AND t.WRITING_DATE = s.WRITING_DATE)
+		 WHEN MATCHED THEN
+		      UPDATE SET t.ADDED_COUNT = t.ADDED_COUNT + #{addedCount},
+		                 t.DELETED_COUNT = t.DELETED_COUNT + #{deletedCount}
+		 WHEN NOT MATCHED THEN
+		      INSERT (LOG_ID, NOVEL_ID, CHAPTER_ID, WRITING_DATE, ADDED_COUNT, DELETED_COUNT)
+		      VALUES (SEQ_WRITING_LOG_ID.NEXTVAL, s.NOVEL_ID, s.CHAPTER_ID, s.WRITING_DATE,
+		              #{addedCount}, #{deletedCount})
+	</update>
+
+	<resultMap id="dailyRowMap" type="com.ha.writerfilm.writinglog.dto.WritingLogRowDto">
+		<result property="date" column="LOG_DATE" javaType="java.time.LocalDate"/>
+		<result property="novelId" column="NOVEL_ID"/>
+		<result property="novelTitle" column="NOVEL_TITLE"/>
+		<result property="addedCount" column="ADDED_COUNT"/>
+		<result property="deletedCount" column="DELETED_COUNT"/>
+	</resultMap>
+
+	<!-- 인덱스(IDX_WLOG_NOVEL_DATE) 활용을 위해 컬럼에 함수를 쓰지 않고 [from, to+1) 범위로 조회 -->
+	<select id="findDailyByMember" resultMap="dailyRowMap">
+		SELECT TRUNC(l.WRITING_DATE) AS LOG_DATE,
+		       n.NOVEL_ID,
+		       n.TITLE AS NOVEL_TITLE,
+		       SUM(l.ADDED_COUNT) AS ADDED_COUNT,
+		       SUM(l.DELETED_COUNT) AS DELETED_COUNT
+		  FROM WRITING_LOG l
+		  JOIN NOVEL n ON n.NOVEL_ID = l.NOVEL_ID
+		 WHERE n.MEMBER_ID = #{memberId}
+		   AND l.WRITING_DATE &gt;= #{from}
+		   AND l.WRITING_DATE &lt; #{toExclusive}
+		   <if test="novelId != null">AND l.NOVEL_ID = #{novelId}</if>
+		 GROUP BY TRUNC(l.WRITING_DATE), n.NOVEL_ID, n.TITLE
+		 ORDER BY LOG_DATE, n.NOVEL_ID
+	</select>
+</mapper>
