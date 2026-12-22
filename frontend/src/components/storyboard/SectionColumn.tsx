@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { StoryboardChapter, StoryboardItem } from '../../api/storyboard';
+import { dropIndicatorClass, type DragSort } from '../../lib/dnd';
+import DragHandle from '../common/DragHandle';
 import ItemCard from './ItemCard';
 import { iconBtn, TITLE_MAX_BYTES, utf8Length } from './storyboardUi';
 
@@ -16,6 +18,10 @@ interface Props {
   onDelete: () => void;
   onMoveLeft: () => void;
   onMoveRight: () => void;
+  /** 챕터 순서 드래그 (가로 배치, 그룹 'chapters') */
+  chapterDnd: DragSort<number, string>;
+  /** 항목 드래그 (그룹 = storyboardChapterId, 챕터 사이 이동 가능) */
+  itemDnd: DragSort<number, number>;
   onAddItem: () => void;
   onToggleCheck: (item: StoryboardItem) => void;
   onMoveItem: (item: StoryboardItem, delta: -1 | 1) => void;
@@ -26,7 +32,12 @@ interface Props {
 
 /** 스토리보드 챕터(큰 구간) 한 열 */
 export default function SectionColumn(props: Props) {
-  const { chapter, items, filtered, busy, isFirst, isLast } = props;
+  const { chapter, items, filtered, busy, isFirst, isLast, chapterDnd, itemDnd } = props;
+  const chapterId = chapter.storyboardChapterId;
+  const colRow = chapterDnd.rowProps(chapterId, 'chapters');
+  const itemBox = itemDnd.containerProps(chapterId);
+  const itemsLockedReason = filtered ? '필터를 켠 동안에는 항목 순서를 바꿀 수 없습니다.' : undefined;
+  const overEnd = itemDnd.overEnd(chapterId);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(chapter.title);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +53,21 @@ export default function SectionColumn(props: Props) {
   };
 
   return (
-    <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col gap-3 shadow-card min-w-0">
+    <div
+      data-dnd-row=""
+      onDragOver={(e) => {
+        colRow.onDragOver(e);
+        itemBox.onDragOver(e);
+      }}
+      onDragLeave={itemBox.onDragLeave}
+      onDrop={(e) => {
+        colRow.onDrop(e);
+        itemBox.onDrop(e);
+      }}
+      className={`relative p-4 rounded-2xl bg-white dark:bg-slate-900 border flex flex-col gap-3 shadow-card min-w-0 transition-opacity ${
+        overEnd && items.length === 0 ? 'border-indigo-400 dark:border-indigo-600' : 'border-slate-200/80 dark:border-slate-800'
+      } ${chapterDnd.isDragging(chapterId) ? 'opacity-40' : ''} ${dropIndicatorClass(chapterDnd.dropPos(chapterId, 'chapters'), 'x')}`}
+    >
       <div className="pb-2 border-b border-slate-100 dark:border-slate-800">
         {editing ? (
           <form onSubmit={submit} className="flex items-center gap-1">
@@ -71,7 +96,18 @@ export default function SectionColumn(props: Props) {
           </form>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <h4 className="font-bold text-sm truncate" title={chapter.title}>
+            <DragHandle
+              label={`'${chapter.title}' 챕터 순서 이동`}
+              focusKey={`sb-chapter-${chapterId}`}
+              axis="x"
+              disabled={busy}
+              canPrev={!isFirst}
+              canNext={!isLast}
+              onPrev={props.onMoveLeft}
+              onNext={props.onMoveRight}
+              dragProps={chapterDnd.handleProps(chapterId, 'chapters')}
+            />
+            <h4 className="font-bold text-sm truncate flex-1 min-w-0" title={chapter.title}>
               <span className="text-slate-400 mr-1">{chapter.chapterOrder}.</span>
               {chapter.title}
             </h4>
@@ -91,12 +127,6 @@ export default function SectionColumn(props: Props) {
         {!editing && (
           <div className="mt-1.5 flex items-center justify-between">
             <div className="flex items-center">
-              <button onClick={props.onMoveLeft} disabled={busy || isFirst} className={iconBtn} title="앞으로" aria-label="챕터 앞으로">
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button onClick={props.onMoveRight} disabled={busy || isLast} className={iconBtn} title="뒤로" aria-label="챕터 뒤로">
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
               <button
                 onClick={() => {
                   setTitle(chapter.title);
@@ -126,8 +156,12 @@ export default function SectionColumn(props: Props) {
 
       <div className="space-y-3">
         {items.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">
-            {filtered ? '확인 필요 항목이 없습니다.' : '항목이 없습니다.'}
+          <p
+            className={`text-xs py-6 text-center rounded-xl ${
+              overEnd ? 'text-indigo-600 dark:text-indigo-400 border border-dashed border-indigo-400' : 'text-slate-400'
+            }`}
+          >
+            {overEnd ? '여기에 놓기' : filtered ? '확인 필요 항목이 없습니다.' : '항목이 없습니다.'}
           </p>
         ) : (
           items.map((item, idx) => (
@@ -135,17 +169,30 @@ export default function SectionColumn(props: Props) {
               key={item.itemId}
               item={item}
               busy={busy}
-              canMoveUp={!filtered && idx > 0}
-              canMoveDown={!filtered && idx < items.length - 1}
+              rowProps={itemDnd.rowProps(item.itemId, chapterId)}
+              dndClass={`${itemDnd.isDragging(item.itemId) ? 'opacity-40' : ''} ${dropIndicatorClass(itemDnd.dropPos(item.itemId, chapterId))}`}
+              dragHandle={
+                <DragHandle
+                  label={`'${item.title}' 항목 순서 이동`}
+                  focusKey={`sb-item-${item.itemId}`}
+                  disabled={busy || filtered}
+                  disabledReason={itemsLockedReason}
+                  canPrev={!filtered && idx > 0}
+                  canNext={!filtered && idx < items.length - 1}
+                  onPrev={() => props.onMoveItem(item, -1)}
+                  onNext={() => props.onMoveItem(item, 1)}
+                  dragProps={itemDnd.handleProps(item.itemId, chapterId)}
+                  className="-ml-1"
+                />
+              }
               onToggleCheck={() => props.onToggleCheck(item)}
-              onMoveUp={() => props.onMoveItem(item, -1)}
-              onMoveDown={() => props.onMoveItem(item, 1)}
               onEdit={() => props.onEditItem(item)}
               onDelete={() => props.onDeleteItem(item)}
               onLink={() => props.onLinkItem(item)}
             />
           ))
         )}
+        {overEnd && items.length > 0 && <div aria-hidden className="h-0.5 rounded-full bg-indigo-500" />}
       </div>
     </div>
   );

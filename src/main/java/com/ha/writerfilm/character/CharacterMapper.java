@@ -56,7 +56,8 @@ public interface CharacterMapper {
     int insertField(CharacterFieldDto row);
 
     int updateField(@Param("fieldId") Long fieldId, @Param("fieldName") String fieldName,
-            @Param("fieldType") String fieldType);
+            @Param("fieldType") String fieldType, @Param("required") boolean required,
+            @Param("helpText") String helpText, @Param("optionsData") String optionsData);
 
     int updateDisplayOrder(@Param("novelId") Long novelId, @Param("fieldId") Long fieldId,
             @Param("displayOrder") int displayOrder);

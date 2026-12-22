@@ -31,6 +31,8 @@ public class CharacterServiceImpl implements CharacterService {
     static final int FIELD_NAME_MAX_BYTES = 100;
     /** 작품당 속성 수 상한 */
     static final int MAX_FIELDS = 100;
+    /** CHARACTER_FIELD.HELP_TEXT VARCHAR2(500) */
+    static final int HELP_TEXT_MAX_BYTES = 500;
     /** CHARACTER.AGE NUMBER(5) */
     static final int AGE_MAX = 99999;
     /** CHARACTER.HEIGHT / WEIGHT NUMBER(5,1) */
@@ -72,6 +74,7 @@ public class CharacterServiceImpl implements CharacterService {
         lockNovel(novelId); // 속성 정의 변경(타입 변경·삭제)과 값 저장을 직렬화
         Map<Long, CharacterFieldDto> fields = fieldMap(novelId);
         List<CharacterValueDto> values = validValues(request.getValues(), fields);
+        checkRequired(fields, values, List.of());
         mapper.insertCharacter(row);
         saveValues(row.getCharacterId(), values);
         return toDetail(mapper.findCharacter(row.getCharacterId()));
@@ -87,6 +90,9 @@ public class CharacterServiceImpl implements CharacterService {
         lockNovel(current.getNovelId());
         Map<Long, CharacterFieldDto> fields = fieldMap(current.getNovelId());
         List<CharacterValueDto> values = validValues(request.getValues(), fields);
+        if (values != null) {
+            checkRequired(fields, values, mapper.findValuesByCharacter(characterId));
+        }
         if (mapper.updateCharacter(row) == 0) {
             throw ApiException.notFound("캐릭터를 찾을 수 없습니다.");
         }
@@ -116,6 +122,8 @@ public class CharacterServiceImpl implements CharacterService {
         accessValidator.checkOwner(memberId, novelId);
         String name = CharacterText.required(request.getFieldName(), FIELD_NAME_MAX_BYTES, "속성명");
         CharacterFieldType type = CharacterFieldType.parse(request.getFieldType());
+        String helpText = CharacterText.optional(request.getHelpText(), HELP_TEXT_MAX_BYTES, "도움말");
+        String optionsData = CharacterFieldOptions.serialize(CharacterFieldOptions.normalize(type, request.getOptions()));
 
         lockNovel(novelId);
         List<CharacterFieldDto> existing = mapper.findFields(novelId);
@@ -128,14 +136,17 @@ public class CharacterServiceImpl implements CharacterService {
         row.setNovelId(novelId);
         row.setFieldName(name);
         row.setFieldType(type.name());
+        row.setRequired(Boolean.TRUE.equals(request.getRequired()));
+        row.setHelpText(helpText);
+        row.setOptionsData(optionsData);
         row.setDisplayOrder(mapper.nextDisplayOrder(novelId));
         mapper.insertField(row);
         return mapper.findField(row.getFieldId());
     }
 
     /**
-     * 속성명·타입 수정. 값이 입력된 속성의 타입을 바꾸면 confirm=true일 때만 진행하고(아니면 409로 영향 범위 안내),
-     * 새 타입에 맞게 변환할 수 없는 기존 값은 삭제한다(설계서 5.8 양식 적용 정책).
+     * 속성명·타입·필수 여부·도움말·선택지 수정. 값이 입력된 속성의 타입이나 선택지를 바꾸면 confirm=true일 때만
+     * 진행하고(아니면 409로 영향 범위 안내), 새 타입·선택지에 맞게 변환할 수 없는 기존 값은 삭제한다(설계서 5.8).
      */
     @Override
     @Transactional
@@ -143,6 +154,8 @@ public class CharacterServiceImpl implements CharacterService {
         CharacterFieldDto field = loadOwnedField(memberId, fieldId);
         String name = CharacterText.required(request.getFieldName(), FIELD_NAME_MAX_BYTES, "속성명");
         CharacterFieldType newType = CharacterFieldType.parse(request.getFieldType());
+        String helpText = CharacterText.optional(request.getHelpText(), HELP_TEXT_MAX_BYTES, "도움말");
+        List<String> options = CharacterFieldOptions.normalize(newType, request.getOptions());
 
         lockNovel(field.getNovelId());
         List<CharacterFieldDto> existing = mapper.findFields(field.getNovelId());
@@ -153,16 +166,18 @@ public class CharacterServiceImpl implements CharacterService {
             throw ApiException.notFound("속성을 찾을 수 없습니다.");
         }
         boolean typeChanged = !newType.name().equals(latest.getFieldType());
+        boolean optionsChanged = newType == CharacterFieldType.SELECT && !options.equals(latest.getOptions());
         int valueCount = latest.getValueCount() == null ? 0 : latest.getValueCount();
-        if (typeChanged && valueCount > 0 && !Boolean.TRUE.equals(request.getConfirm())) {
-            throw ApiException.conflict("이 속성에 값이 입력된 캐릭터가 " + valueCount
-                    + "명 있습니다. 입력 타입을 바꾸면 새 타입에 맞지 않는 값은 삭제됩니다.");
+        if ((typeChanged || optionsChanged) && valueCount > 0 && !Boolean.TRUE.equals(request.getConfirm())) {
+            throw ApiException.conflict("이 속성에 값이 입력된 캐릭터가 " + valueCount + "명 있습니다. "
+                    + (typeChanged ? "입력 타입" : "선택지") + "을 바꾸면 맞지 않는 값은 삭제됩니다.");
         }
 
-        mapper.updateField(fieldId, name, newType.name());
-        if (typeChanged && valueCount > 0) {
+        mapper.updateField(fieldId, name, newType.name(), Boolean.TRUE.equals(request.getRequired()), helpText,
+                CharacterFieldOptions.serialize(options));
+        if ((typeChanged || optionsChanged) && valueCount > 0) {
             for (FieldValueRow value : mapper.findValuesByField(fieldId)) {
-                String converted = CharacterFieldValueValidator.convertOrNull(newType, List.of(),
+                String converted = CharacterFieldValueValidator.convertOrNull(newType, options,
                         value.getFieldValue());
                 if (converted == null) {
                     mapper.deleteValueById(value.getValueId());
@@ -229,6 +244,10 @@ public class CharacterServiceImpl implements CharacterService {
             row.setNovelId(novelId);
             row.setFieldName(tf.getFieldName());
             row.setFieldType(CharacterFieldType.fromStored(tf.getFieldType()).name());
+            row.setRequired(tf.getIsRequired() != null && tf.getIsRequired() == 1);
+            row.setHelpText(tf.getHelpText());
+            row.setOptionsData(tf.getOptionsData());
+            row.setSourceTemplateId(templateId);
             row.setDisplayOrder(nextOrder++);
             mapper.insertField(row);
             added++;
@@ -324,12 +343,38 @@ public class CharacterServiceImpl implements CharacterService {
             if (!seen.add(v.getFieldId())) {
                 throw ApiException.badRequest("같은 속성 값이 중복되었습니다: " + field.getFieldName());
             }
-            // 작품 속성(CHARACTER_FIELD)에는 선택지 컬럼이 없어 선택형도 자유 입력(한 줄)으로 검증한다 (DDL 한계)
             String normalized = CharacterFieldValueValidator.normalize(field.getFieldName(),
-                    CharacterFieldType.fromStored(field.getFieldType()), List.of(), v.getValue());
+                    CharacterFieldType.fromStored(field.getFieldType()), field.getOptions(), v.getValue());
             result.add(new CharacterValueDto(v.getFieldId(), normalized));
         }
         return result;
+    }
+
+    /**
+     * 저장 후 상태에서 필수 속성이 모두 채워져 있는지 검사한다. 요청에 없는 속성은 기존 값을 유지하므로 기존 값으로 판단한다.
+     * 체크형은 체크 해제(값 없음)도 유효한 답이라 필수 검사에서 제외한다.
+     */
+    static void checkRequired(Map<Long, CharacterFieldDto> fields, List<CharacterValueDto> values,
+            List<FieldValueRow> existing) {
+        Map<Long, String> after = new LinkedHashMap<>();
+        for (FieldValueRow row : existing) {
+            after.put(row.getFieldId(), row.getFieldValue());
+        }
+        for (CharacterValueDto v : values) {
+            after.put(v.getFieldId(), v.getValue());
+        }
+        List<String> missing = new ArrayList<>();
+        for (CharacterFieldDto f : fields.values()) {
+            if (f.isRequired() && CharacterFieldType.fromStored(f.getFieldType()) != CharacterFieldType.CHECK) {
+                String value = after.get(f.getFieldId());
+                if (value == null || value.isBlank()) {
+                    missing.add(f.getFieldName());
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw ApiException.badRequest("필수 항목을 입력해 주세요: " + String.join(", ", missing));
+        }
     }
 
     private void saveValues(Long characterId, List<CharacterValueDto> values) {

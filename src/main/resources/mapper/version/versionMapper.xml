@@ -88,7 +88,8 @@
 		         FROM (SELECT VERSION_ID,
 		                      ROW_NUMBER() OVER (ORDER BY CREATED_AT DESC, VERSION_ID DESC) AS RN
 		                 FROM WRITING_VERSION
-		                WHERE CHAPTER_ID = #{chapterId}
+		                WHERE CHAPTER_ID IN (SELECT c.CHAPTER_ID FROM CHAPTER c
+		                                      WHERE c.NOVEL_ID = (SELECT NOVEL_ID FROM CHAPTER WHERE CHAPTER_ID = #{chapterId}))
 		                  AND VERSION_TYPE = 'AUTO')
 		        WHERE RN &gt; #{keep})
 	</delete>

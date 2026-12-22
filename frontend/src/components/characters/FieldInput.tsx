@@ -11,6 +11,21 @@ interface Props {
 /** 속성 입력 타입별 입력 컨트롤. 값은 문자열로 다루고 서버가 타입별로 검증·정규화한다. */
 export default function FieldInput({ field, value, onChange, disabled }: Props) {
   const id = `field-${field.fieldId}`;
+  // 선택지가 없는 예전 선택형 속성은 아래 switch에서 한 줄 자유 입력으로 받는다
+  if (field.fieldType === 'SELECT' && field.options.length > 0) {
+    return (
+      <select id={id} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={input}>
+        <option value="">선택 안 함</option>
+        {/* 선택지가 바뀌기 전에 저장된 값도 보이도록 남겨 둔다 */}
+        {value && !field.options.includes(value) && <option value={value}>{value}</option>}
+        {field.options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    );
+  }
   switch (field.fieldType) {
     case 'TEXTAREA':
       return (
@@ -53,7 +68,6 @@ export default function FieldInput({ field, value, onChange, disabled }: Props) 
           <span className="text-slate-600 dark:text-slate-300">{value === 'true' ? '예' : '아니요'}</span>
         </label>
       );
-    // SELECT: 작품 속성(CHARACTER_FIELD)에는 선택지 컬럼이 없어 한 줄 자유 입력으로 받는다 (DDL 한계)
     case 'SELECT':
     case 'TEXT':
     default:

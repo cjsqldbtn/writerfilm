@@ -1,17 +1,19 @@
+import type { HTMLAttributes, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ChevronDown, ChevronUp, Link2, Pencil, Trash2 } from 'lucide-react';
+import { AlertTriangle, Link2, Pencil, Trash2 } from 'lucide-react';
 import { ITEM_STATUS_LABEL, ITEM_TYPE_LABEL, LINK_ROLE_LABEL, type StoryboardItem } from '../../api/storyboard';
 import { ITEM_STATUS_TEXT, ITEM_TYPE_BADGE, iconBtn } from './storyboardUi';
 
 interface Props {
   item: StoryboardItem;
   busy: boolean;
-  /** 필터 중에는 순서 이동을 막는다 (보이지 않는 항목과 섞이지 않도록) */
-  canMoveUp: boolean;
-  canMoveDown: boolean;
+  /** 드래그 손잡이 (순서 변경). 필터 중에는 비활성 상태로 넘어온다 */
+  dragHandle: ReactNode;
+  /** useDragSort().rowProps(...) — 드롭 대상 */
+  rowProps: HTMLAttributes<HTMLDivElement>;
+  /** 드래그 중 표시·삽입 위치 표시선 클래스 */
+  dndClass: string;
   onToggleCheck: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onLink: () => void;
@@ -21,11 +23,10 @@ interface Props {
 export default function ItemCard({
   item,
   busy,
-  canMoveUp,
-  canMoveDown,
+  dragHandle,
+  rowProps,
+  dndClass,
   onToggleCheck,
-  onMoveUp,
-  onMoveDown,
   onEdit,
   onDelete,
   onLink,
@@ -36,9 +37,10 @@ export default function ItemCard({
     : 'bg-slate-50/70 dark:bg-slate-850 border-slate-200/80 dark:border-slate-800';
 
   return (
-    <div className={`group p-3.5 rounded-xl border transition-all ${card}`}>
+    <div {...rowProps} className={`group relative p-3.5 rounded-xl border transition-all ${card} ${dndClass}`}>
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
+          {dragHandle}
           <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${ITEM_TYPE_BADGE[item.itemType] ?? ITEM_TYPE_BADGE.ETC}`}>
             {ITEM_TYPE_LABEL[item.itemType] ?? item.itemType}
           </span>
@@ -101,12 +103,6 @@ export default function ItemCard({
           ))
         )}
         <div className="ml-auto flex items-center">
-          <button onClick={onMoveUp} disabled={busy || !canMoveUp} className={iconBtn} title="위로" aria-label="위로">
-            <ChevronUp className="w-3.5 h-3.5" />
-          </button>
-          <button onClick={onMoveDown} disabled={busy || !canMoveDown} className={iconBtn} title="아래로" aria-label="아래로">
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
           <button onClick={onEdit} disabled={busy} className={iconBtn} title="수정" aria-label="수정">
             <Pencil className="w-3.5 h-3.5" />
           </button>

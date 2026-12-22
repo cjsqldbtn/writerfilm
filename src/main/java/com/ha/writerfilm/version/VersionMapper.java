@@ -37,6 +37,6 @@ public interface VersionMapper {
     /** WORD_COUNT만 갱신 */
     int updateWordCountOnly(@Param("versionId") Long versionId, @Param("wordCount") int wordCount);
 
-    /** 회차의 자동 버전 중 최근 keep개를 남기고 삭제 */
+    /** 회차가 속한 작품 전체의 자동 버전 중 최근 keep개를 남기고 삭제 */
     int pruneAuto(@Param("chapterId") Long chapterId, @Param("keep") int keep);
 }

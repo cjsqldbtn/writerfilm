@@ -170,8 +170,11 @@ export default function CharacterSheet({ novelId, characterId, fields, onSaved, 
             {fields.map((f) => (
               <div key={f.fieldId} className={f.fieldType === 'TEXTAREA' ? 'md:col-span-2' : ''}>
                 <label className={label} htmlFor={`field-${f.fieldId}`}>
-                  {f.fieldName} <span className="font-normal text-slate-400">· {FIELD_TYPE_LABEL[f.fieldType] ?? f.fieldType}</span>
+                  {f.fieldName}
+                  {f.required && f.fieldType !== 'CHECK' && <span className="ml-0.5 text-rose-500">*</span>}{' '}
+                  <span className="font-normal text-slate-400">· {FIELD_TYPE_LABEL[f.fieldType] ?? f.fieldType}</span>
                 </label>
+                {f.helpText && <p className="-mt-0.5 mb-1 text-[11px] text-slate-400">{f.helpText}</p>}
                 <FieldInput
                   field={f}
                   value={values[f.fieldId] ?? ''}

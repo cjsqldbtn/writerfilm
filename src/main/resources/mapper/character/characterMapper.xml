@@ -12,6 +12,26 @@
 			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
 	</resultMap>
 
+	<resultMap id="fieldMap" type="com.ha.writerfilm.character.dto.CharacterFieldDto">
+		<id property="fieldId" column="FIELD_ID"/>
+		<result property="novelId" column="NOVEL_ID"/>
+		<result property="fieldName" column="FIELD_NAME"/>
+		<result property="fieldType" column="FIELD_TYPE"/>
+		<result property="displayOrder" column="DISPLAY_ORDER"/>
+		<result property="required" column="IS_REQUIRED" javaType="boolean"/>
+		<result property="helpText" column="HELP_TEXT"/>
+		<result property="sourceTemplateId" column="SOURCE_TEMPLATE_ID"/>
+		<result property="optionsData" column="OPTIONS_DATA" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+		<result property="valueCount" column="VALUE_COUNT"/>
+	</resultMap>
+
+	<sql id="fieldColumns">
+		f.FIELD_ID, f.NOVEL_ID, f.FIELD_NAME, f.FIELD_TYPE, f.DISPLAY_ORDER,
+		f.IS_REQUIRED, f.HELP_TEXT, f.SOURCE_TEMPLATE_ID, f.OPTIONS_DATA,
+		(SELECT COUNT(*) FROM CHARACTER_FIELD_VALUE v WHERE v.FIELD_ID = f.FIELD_ID) AS VALUE_COUNT
+	</sql>
+
 	<!-- 소프트 삭제(IS_DELETED=1)된 작품은 잠그지 않고 NULL을 반환한다 -->
 	<select id="lockNovel" resultType="long">
 		SELECT NOVEL_ID FROM NOVEL WHERE NOVEL_ID = #{novelId} AND IS_DELETED = 0 FOR UPDATE
@@ -95,17 +115,15 @@
 	</delete>
 
 	<!-- ===== 속성 정의 ===== -->
-	<select id="findFields" resultType="com.ha.writerfilm.character.dto.CharacterFieldDto">
-		SELECT f.FIELD_ID, f.NOVEL_ID, f.FIELD_NAME, f.FIELD_TYPE, f.DISPLAY_ORDER,
-		       (SELECT COUNT(*) FROM CHARACTER_FIELD_VALUE v WHERE v.FIELD_ID = f.FIELD_ID) AS VALUE_COUNT
+	<select id="findFields" resultMap="fieldMap">
+		SELECT <include refid="fieldColumns"/>
 		  FROM CHARACTER_FIELD f
 		 WHERE f.NOVEL_ID = #{novelId}
 		 ORDER BY f.DISPLAY_ORDER, f.FIELD_ID
 	</select>
 
-	<select id="findField" resultType="com.ha.writerfilm.character.dto.CharacterFieldDto">
-		SELECT f.FIELD_ID, f.NOVEL_ID, f.FIELD_NAME, f.FIELD_TYPE, f.DISPLAY_ORDER,
-		       (SELECT COUNT(*) FROM CHARACTER_FIELD_VALUE v WHERE v.FIELD_ID = f.FIELD_ID) AS VALUE_COUNT
+	<select id="findField" resultMap="fieldMap">
+		SELECT <include refid="fieldColumns"/>
 		  FROM CHARACTER_FIELD f
 		 WHERE f.FIELD_ID = #{fieldId}
 	</select>
@@ -118,14 +136,20 @@
 		<selectKey keyProperty="fieldId" resultType="long" order="BEFORE">
 			SELECT SEQ_CHAR_FIELD_ID.NEXTVAL FROM DUAL
 		</selectKey>
-		INSERT INTO CHARACTER_FIELD (FIELD_ID, NOVEL_ID, FIELD_NAME, FIELD_TYPE, DISPLAY_ORDER)
-		VALUES (#{fieldId}, #{novelId}, #{fieldName}, #{fieldType}, #{displayOrder})
+		INSERT INTO CHARACTER_FIELD (FIELD_ID, NOVEL_ID, FIELD_NAME, FIELD_TYPE, DISPLAY_ORDER,
+		                             IS_REQUIRED, HELP_TEXT, OPTIONS_DATA, SOURCE_TEMPLATE_ID)
+		VALUES (#{fieldId}, #{novelId}, #{fieldName}, #{fieldType}, #{displayOrder},
+		        #{required,jdbcType=NUMERIC}, #{helpText,jdbcType=VARCHAR},
+		        #{optionsData,jdbcType=CLOB}, #{sourceTemplateId,jdbcType=NUMERIC})
 	</insert>
 
 	<update id="updateField">
 		UPDATE CHARACTER_FIELD
 		   SET FIELD_NAME = #{fieldName},
-		       FIELD_TYPE = #{fieldType}
+		       FIELD_TYPE = #{fieldType},
+		       IS_REQUIRED = #{required,jdbcType=NUMERIC},
+		       HELP_TEXT = #{helpText,jdbcType=VARCHAR},
+		       OPTIONS_DATA = #{optionsData,jdbcType=CLOB}
 		 WHERE FIELD_ID = #{fieldId}
 	</update>
 

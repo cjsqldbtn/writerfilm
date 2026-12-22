@@ -16,17 +16,17 @@ import java.util.Objects;
  * <li><b>시간 간격 (AFTER)</b>: 마지막 버전(유형 무관)으로부터 {@code interval} 이상 지났고 저장한 본문이 마지막 버전과
  * 다르면 저장한 본문을 버전으로 남긴다. 계속 집필하면 약 interval마다 한 번씩 버전이 쌓인다.</li>
  * </ol>
- * 보존: 회차별 자동 버전은 최근 {@code autoKeep}개만 남기고 오래된 것부터 지운다. 수동·복원 버전은 개수 제한 없이 보존한다.
+ * 보존: 작품별 자동 버전은 최근 {@code autoKeep}개만(v4.4 결정: 작품당 10개) 남기고 오래된 것부터 지운다. 수동·복원 버전은 개수 제한 없이 보존한다.
  *
  * @param interval         자동 버전 최소 시간 간격
  * @param largeChangeChars 한 번의 저장에서 이 글자 수 이상 추가+삭제되면 "의미 있는 변경"으로 본다
- * @param autoKeep         회차별 자동 버전 보존 개수
+ * @param autoKeep         작품별 자동 버전 보존 개수
  */
 public record AutoVersionPolicy(Duration interval, int largeChangeChars, int autoKeep) {
 
     public static final Duration DEFAULT_INTERVAL = Duration.ofMinutes(10);
     public static final int DEFAULT_LARGE_CHANGE_CHARS = 500;
-    public static final int DEFAULT_AUTO_KEEP = 50;
+    public static final int DEFAULT_AUTO_KEEP = 10;
 
     public AutoVersionPolicy {
         Objects.requireNonNull(interval, "interval");

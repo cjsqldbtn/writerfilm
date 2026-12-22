@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import {
   CHARACTER_LIMITS,
@@ -9,6 +9,8 @@ import {
   type FieldType,
   type TemplateDetail,
 } from '../../api/characters';
+import { dropIndicatorClass, orderBy, placeId, stepId, useDragSort } from '../../lib/dnd';
+import DragHandle from '../common/DragHandle';
 import { ByteCounter, ErrorText, btnGhost, btnPrimary, input, isOverBytes, label } from '../calendar/ui';
 
 interface Props {
@@ -71,14 +73,15 @@ export default function TemplateEditorModal({ templateId, onClose, onSaved }: Pr
   }, [templateId]);
 
   const patch = (key: number, p: Partial<Draft>) => setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, ...p } : d)));
-  const move = (i: number, delta: number) =>
+  const step = (key: number, delta: -1 | 1) =>
     setDrafts((ds) => {
-      const j = i + delta;
-      if (j < 0 || j >= ds.length) return ds;
-      const next = [...ds];
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
+      const ids = stepId(ds.map((d) => d.key), key, delta);
+      return ids ? orderBy(ds, ids, (d) => d.key) : ds;
     });
+  const dnd = useDragSort<number>({
+    onDrop: (dragKey, _from, t) =>
+      setDrafts((ds) => orderBy(ds, placeId(ds.map((d) => d.key), dragKey, t.id, t.pos), (d) => d.key)),
+  });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -142,19 +145,26 @@ export default function TemplateEditorModal({ templateId, onClose, onSaved }: Pr
               <input value={description} onChange={(e) => setDescription(e.target.value)} className={input} />
             </div>
 
-            <div className="space-y-2">
-              <span className={label}>항목 ({drafts.length})</span>
+            <div className="space-y-2" {...dnd.containerProps('drafts')}>
+              <span className={label}>항목 ({drafts.length}) · 손잡이를 끌어 순서를 바꿀 수 있습니다</span>
               {drafts.map((d, i) => (
-                <div key={d.key} className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2">
+                <div
+                  key={d.key}
+                  {...dnd.rowProps(d.key, 'drafts')}
+                  className={`relative p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2 transition-opacity ${
+                    dnd.isDragging(d.key) ? 'opacity-40' : ''
+                  } ${dropIndicatorClass(dnd.dropPos(d.key, 'drafts'))}`}
+                >
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex">
-                      <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30" aria-label="위로">
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button type="button" onClick={() => move(i, 1)} disabled={i === drafts.length - 1} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30" aria-label="아래로">
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <DragHandle
+                      label={`'${d.fieldName || '새 항목'}' 순서 이동`}
+                      focusKey={`draft-${d.key}`}
+                      canPrev={i > 0}
+                      canNext={i < drafts.length - 1}
+                      onPrev={() => step(d.key, -1)}
+                      onNext={() => step(d.key, 1)}
+                      dragProps={dnd.handleProps(d.key, 'drafts')}
+                    />
                     <input
                       value={d.fieldName}
                       onChange={(e) => patch(d.key, { fieldName: e.target.value })}
@@ -197,6 +207,7 @@ export default function TemplateEditorModal({ templateId, onClose, onSaved }: Pr
                   )}
                 </div>
               ))}
+              {dnd.overEnd('drafts') && <div aria-hidden className="h-0.5 rounded-full bg-indigo-500" />}
               <button type="button" onClick={() => setDrafts((ds) => [...ds, blankDraft()])} className={btnGhost}>
                 <Plus className="w-3.5 h-3.5" /> 항목 추가
               </button>

@@ -15,7 +15,7 @@ import com.ha.writerfilm.version.dto.VersionSummaryDto;
  *
  * <p>정책 값은 설정으로 바꿀 수 있다 (설계서 5.5 "보존: 버전 수 및 보관 기간 정책을 설정할 수 있도록 설계"):
  * {@code app.version.auto-interval-minutes}(기본 10), {@code app.version.large-change-chars}(기본 500),
- * {@code app.version.auto-keep}(기본 50).
+ * {@code app.version.auto-keep}(기본 10, 작품 단위).
  */
 @Component
 public class VersionRecorder {
@@ -25,7 +25,7 @@ public class VersionRecorder {
     public VersionRecorder(VersionMapper mapper,
             @Value("${app.version.auto-interval-minutes:10}") long intervalMinutes,
             @Value("${app.version.large-change-chars:500}") int largeChangeChars,
-            @Value("${app.version.auto-keep:50}") int autoKeep) {
+            @Value("${app.version.auto-keep:10}") int autoKeep) {
         this.mapper = mapper;
         this.policy = new AutoVersionPolicy(Duration.ofMinutes(intervalMinutes), largeChangeChars, autoKeep);
     }
@@ -83,7 +83,7 @@ public class VersionRecorder {
         return mapper.findSummaryById(id);
     }
 
-    /** 자동 버전 보존 개수 초과분 정리 (오래된 것부터) */
+    /** 회차가 속한 작품의 자동 버전 보존 개수 초과분 정리 (오래된 것부터) */
     public void pruneAuto(Long chapterId) {
         mapper.pruneAuto(chapterId, policy.autoKeep());
     }

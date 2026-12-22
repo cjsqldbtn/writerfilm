@@ -61,6 +61,14 @@ export interface CharacterField {
   fieldName: string;
   fieldType: FieldType;
   displayOrder: number;
+  /** 필수 입력 여부 (v4.4) */
+  required: boolean;
+  /** 입력 도움말 */
+  helpText: string | null;
+  /** 선택형 선택지 (선택형이 아니면 빈 목록) */
+  options: string[];
+  /** 이 속성을 만든 양식 (양식이 삭제되면 null) */
+  sourceTemplateId: number | null;
   /** 값이 입력된 캐릭터 수 */
   valueCount: number;
 }
@@ -68,7 +76,11 @@ export interface CharacterField {
 export interface CharacterFieldBody {
   fieldName: string;
   fieldType: FieldType;
-  /** 값이 있는 속성의 타입 변경 확인 (없으면 409) */
+  required?: boolean;
+  helpText?: string | null;
+  /** 선택형일 때 1~50개 */
+  options?: string[];
+  /** 값이 있는 속성의 타입·선택지 변경 확인 (없으면 409) */
   confirm?: boolean;
 }
 

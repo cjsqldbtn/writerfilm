@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { AlertTriangle, BookOpen, GitBranch, LayoutGrid, Plus, RefreshCw } from 'lucide-react';
 import { errorMessage } from '../api/client';
 import { chapterApi, type ChapterSummary } from '../api/chapters';
-import { storyboardApi, type StoryboardBoard, type StoryboardItem } from '../api/storyboard';
+import { storyboardApi, type StoryboardBoard, type StoryboardChapter, type StoryboardItem } from '../api/storyboard';
+import { orderBy, placeId, sameOrder, stepId, useDragSort, type DropTarget } from '../lib/dnd';
 import { useNovels } from '../auth/NovelContext';
 import ItemFormModal from '../components/storyboard/ItemFormModal';
 import LinkChaptersModal from '../components/storyboard/LinkChaptersModal';
@@ -108,25 +109,98 @@ export default function StoryboardPage() {
 
   const chapters = board?.chapters ?? [];
 
-  const moveChapter = (index: number, delta: -1 | 1) => {
+  /** 순서 변경: 화면에 먼저 반영(낙관적)하고, 실패하면 되돌린 뒤 서버 상태로 다시 맞춘다 */
+  const reorderOptimistic = async (next: StoryboardChapter[], fn: () => Promise<unknown>, fallback: string) => {
+    const prev = board;
+    if (!prev) return;
+    setBoard({ ...prev, chapters: next });
+    setBusy(true);
+    setActionError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setBoard(prev);
+      setActionError(errorMessage(err, fallback));
+    } finally {
+      await load();
+      setBusy(false);
+    }
+  };
+
+  const applyChapterOrder = (ids: number[]) => {
     if (novelId == null) return;
-    const ids = chapters.map((c) => c.storyboardChapterId);
-    const to = index + delta;
-    if (to < 0 || to >= ids.length) return;
-    [ids[index], ids[to]] = [ids[to], ids[index]];
-    run(() => storyboardApi.reorderChapters(novelId, ids), '챕터 순서를 바꾸지 못했습니다.');
+    if (sameOrder(ids, chapters.map((c) => c.storyboardChapterId))) return;
+    const next = orderBy(chapters, ids, (c) => c.storyboardChapterId).map((c, i) => ({ ...c, chapterOrder: i + 1 }));
+    reorderOptimistic(next, () => storyboardApi.reorderChapters(novelId, ids), '챕터 순서를 바꾸지 못했습니다.');
+  };
+
+  /** 항목을 targetChapterId의 itemIds 순서로 배치. 다른 챕터면 이동 API 후 순서 API를 호출한다 */
+  const applyItemOrder = (itemId: number, fromChapterId: number, targetChapterId: number, itemIds: number[]) => {
+    const from = chapters.find((c) => c.storyboardChapterId === fromChapterId);
+    const target = chapters.find((c) => c.storyboardChapterId === targetChapterId);
+    const item = from?.items.find((i) => i.itemId === itemId);
+    if (!from || !target || !item) return;
+    const sameChapter = fromChapterId === targetChapterId;
+    if (sameChapter && sameOrder(itemIds, target.items.map((i) => i.itemId))) return;
+
+    const moved: StoryboardItem = sameChapter
+      ? item
+      : {
+          ...item,
+          storyboardChapterId: target.storyboardChapterId,
+          storyboardChapterTitle: target.title,
+          storyboardChapterOrder: target.chapterOrder,
+        };
+    const pool = sameChapter ? target.items : [...target.items, moved];
+    const next = chapters.map((c) => {
+      if (c.storyboardChapterId === targetChapterId) return { ...c, items: orderBy(pool, itemIds, (i) => i.itemId) };
+      if (c.storyboardChapterId === fromChapterId) return { ...c, items: c.items.filter((i) => i.itemId !== itemId) };
+      return c;
+    });
+
+    reorderOptimistic(
+      next,
+      async () => {
+        if (sameChapter) return storyboardApi.reorderItems(targetChapterId, itemIds);
+        // 이동 API는 대상 챕터의 끝에 붙이므로, 원하는 위치가 끝이 아니면 순서를 다시 저장한다
+        await storyboardApi.moveItem(itemId, targetChapterId);
+        if (itemIds[itemIds.length - 1] !== itemId) await storyboardApi.reorderItems(targetChapterId, itemIds);
+      },
+      sameChapter ? '항목 순서를 바꾸지 못했습니다.' : '항목을 다른 챕터로 옮기지 못했습니다.',
+    );
+  };
+
+  const moveChapter = (index: number, delta: -1 | 1) => {
+    const chapter = chapters[index];
+    if (!chapter) return;
+    const ids = stepId(chapters.map((c) => c.storyboardChapterId), chapter.storyboardChapterId, delta);
+    if (ids) applyChapterOrder(ids);
   };
 
   const moveItem = (item: StoryboardItem, delta: -1 | 1) => {
     const chapter = chapters.find((c) => c.storyboardChapterId === item.storyboardChapterId);
     if (!chapter) return;
-    const ids = chapter.items.map((i) => i.itemId);
-    const from = ids.indexOf(item.itemId);
-    const to = from + delta;
-    if (from < 0 || to < 0 || to >= ids.length) return;
-    [ids[from], ids[to]] = [ids[to], ids[from]];
-    run(() => storyboardApi.reorderItems(chapter.storyboardChapterId, ids), '항목 순서를 바꾸지 못했습니다.');
+    const ids = stepId(chapter.items.map((i) => i.itemId), item.itemId, delta);
+    if (ids) applyItemOrder(item.itemId, chapter.storyboardChapterId, chapter.storyboardChapterId, ids);
   };
+
+  const chapterDnd = useDragSort<number>({
+    axis: 'x',
+    disabled: busy,
+    onDrop: (dragId, _from, t: DropTarget<number, string>) =>
+      applyChapterOrder(placeId(chapters.map((c) => c.storyboardChapterId), dragId, t.id, t.pos)),
+  });
+
+  // 필터 중에는 일부 항목만 보이므로 항목 드래그를 막는다 (순서 API는 전체 목록이 필요)
+  const itemDnd = useDragSort<number, number>({
+    disabled: busy || needsCheckOnly,
+    onDrop: (dragId, fromChapterId, t) => {
+      const target = chapters.find((c) => c.storyboardChapterId === t.group);
+      if (!target) return;
+      const ids = placeId(target.items.map((i) => i.itemId), dragId, t.id, t.pos);
+      applyItemOrder(dragId, fromChapterId, t.group, ids);
+    },
+  });
 
   const toggleCheck = (item: StoryboardItem) =>
     run(() => storyboardApi.setNeedsCheck(item.itemId, !item.needsCheck), '확인 필요 상태를 바꾸지 못했습니다.');
@@ -214,6 +288,12 @@ export default function StoryboardPage() {
         </div>
       </div>
 
+      {tab === 'board' && needsCheckOnly && (
+        <p className="-mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+          '확인 필요 항목만 보기'를 켠 동안에는 항목 순서를 바꿀 수 없습니다. (챕터 순서는 바꿀 수 있습니다)
+        </p>
+      )}
+
       {actionError && (
         <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl px-4 py-3 flex items-start justify-between gap-3">
           <span>{actionError}</span>
@@ -275,6 +355,8 @@ export default function StoryboardPage() {
                   onDelete={() => deleteChapter(idx)}
                   onMoveLeft={() => moveChapter(idx, -1)}
                   onMoveRight={() => moveChapter(idx, 1)}
+                  chapterDnd={chapterDnd}
+                  itemDnd={itemDnd}
                   onAddItem={() => {
                     setNewItemChapterId(chapter.storyboardChapterId);
                     setEditingItem(null);

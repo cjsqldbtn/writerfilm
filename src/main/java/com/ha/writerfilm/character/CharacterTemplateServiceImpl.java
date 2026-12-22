@@ -108,8 +108,7 @@ public class CharacterTemplateServiceImpl implements CharacterTemplateService {
     }
 
     /**
-     * 작품 속성 구성을 양식으로 저장한다. 작품 속성(CHARACTER_FIELD)에는 필수 여부·도움말·선택지 컬럼이 없으므로
-     * 양식 항목의 해당 값은 기본값(필수 아님, 없음)으로 저장된다 (DDL 한계).
+     * 작품 속성 구성(이름·타입·필수 여부·도움말·선택지, 표시 순서)을 양식으로 저장한다.
      */
     @Override
     @Transactional
@@ -127,7 +126,9 @@ public class CharacterTemplateServiceImpl implements CharacterTemplateService {
             TemplateFieldRow row = new TemplateFieldRow();
             row.setFieldName(f.getFieldName());
             row.setFieldType(CharacterFieldType.fromStored(f.getFieldType()).name());
-            row.setIsRequired(0);
+            row.setIsRequired(f.isRequired() ? 1 : 0);
+            row.setHelpText(f.getHelpText());
+            row.setOptionsData(f.optionsData());
             fields.add(row);
         }
 

@@ -12,7 +12,7 @@ import com.ha.writerfilm.version.AutoVersionPolicy.Decision;
 import com.ha.writerfilm.version.AutoVersionPolicy.LastVersion;
 
 class AutoVersionPolicyTest {
-    private final AutoVersionPolicy policy = AutoVersionPolicy.defaults(); // 10분, 500자, 50개
+    private final AutoVersionPolicy policy = AutoVersionPolicy.defaults(); // 10분, 500자, 10개
 
     private static LastVersion last(long minutes, String hash) {
         return new LastVersion(Duration.ofMinutes(minutes), hash);
@@ -26,7 +26,7 @@ class AutoVersionPolicyTest {
     void defaults() {
         assertEquals(Duration.ofMinutes(10), policy.interval());
         assertEquals(500, policy.largeChangeChars());
-        assertEquals(50, policy.autoKeep());
+        assertEquals(10, policy.autoKeep());
     }
 
     @Test

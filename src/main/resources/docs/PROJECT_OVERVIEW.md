@@ -88,6 +88,8 @@ frontend/
     │   └── AccountPage            계정 정보, 집필 목표 및 스트릭 기준(사용자 설정)
     ├── components/<화면>/         화면별 컴포넌트
     │   └── editor/autosave.ts     자동 저장 세션 (디바운스, 동시 요청 1건, 충돌, 오프라인 임시 저장)
+    ├── components/common/DragHandle.tsx  드래그 손잡이 (클릭 시 위/아래 이동 메뉴, Alt+화살표)
+    ├── lib/dnd.ts                 드래그 앤 드롭 정렬 훅 useDragSort (새 의존성 없이 HTML5 DnD)
     └── lib/format.ts              숫자, 날짜, D-Day 표기
 ```
 
@@ -158,13 +160,13 @@ npm run typecheck                     # tsc 타입 검사
 npm run build                         # dist/ 생성
 ```
 
-DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql`로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
+DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql` → `v4.3` → `v4.4` 순서로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
 
 ## 6. 관련 문서
 
-- `웹소설_통합_집필_관리_시스템_설계서_v4.3.md`: 기능 요구사항 (13장에 버전별 변경 요약)
+- `웹소설_통합_집필_관리_시스템_설계서_v4.4.md`: 기능 요구사항 (13장에 버전별 변경 요약)
 - `테이블 sql.txt`: Oracle 전체 DDL (스키마 기준, 한글 ERD 정의서는 v4.2부터 관리하지 않음)
-- `DB변경_v4.2.sql`, `DB변경_v4.3.sql`: v4.1 DB → v4.2 → v4.3 변경 SQL (순서대로 실행)
+- `DB변경_v4.2.sql`, `DB변경_v4.3.sql`, `DB변경_v4.4.sql`: v4.1 DB → v4.2 → v4.3 → v4.4 변경 SQL (순서대로 실행)
 - `작업규칙.md`: DB 변경, 의존성 추가, 범위 외 기능은 보고하고 승인을 받음
 - `DEVELOPMENT_LOG.md`: 진행 이력과 결정 사항 · `TODO.md`: 남은 작업
 - `v3.html`: UI 목업 (NovelStudio Pro v3)
