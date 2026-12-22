@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.character.CharacterTemplateMapper">
+
+	<resultMap id="templateFieldMap" type="com.ha.writerfilm.character.TemplateFieldRow">
+		<id property="templateFieldId" column="TEMPLATE_FIELD_ID"/>
+		<result property="templateId" column="TEMPLATE_ID"/>
+		<result property="fieldName" column="FIELD_NAME"/>
+		<result property="fieldType" column="FIELD_TYPE"/>
+		<result property="isRequired" column="IS_REQUIRED"/>
+		<result property="displayOrder" column="DISPLAY_ORDER"/>
+		<result property="helpText" column="HELP_TEXT"/>
+		<result property="optionsData" column="OPTIONS_DATA" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<select id="lockMember" resultType="long">
+		SELECT MEMBER_ID FROM MEMBER WHERE MEMBER_ID = #{memberId} FOR UPDATE
+	</select>
+
+	<select id="findTemplates" resultType="com.ha.writerfilm.character.dto.TemplateSummaryDto">
+		SELECT t.TEMPLATE_ID, t.TEMPLATE_NAME, t.DESCRIPTION, t.CREATED_AT, t.UPDATED_AT,
+		       (SELECT COUNT(*) FROM CHARACTER_SHEET_TEMPLATE_FIELD f WHERE f.TEMPLATE_ID = t.TEMPLATE_ID) AS FIELD_COUNT
+		  FROM CHARACTER_SHEET_TEMPLATE t
+		 WHERE t.MEMBER_ID = #{memberId}
+		 ORDER BY t.UPDATED_AT DESC, t.TEMPLATE_ID DESC
+	</select>
+
+	<select id="findTemplate" resultType="com.ha.writerfilm.character.dto.TemplateSummaryDto">
+		SELECT t.TEMPLATE_ID, t.TEMPLATE_NAME, t.DESCRIPTION, t.CREATED_AT, t.UPDATED_AT,
+		       (SELECT COUNT(*) FROM CHARACTER_SHEET_TEMPLATE_FIELD f WHERE f.TEMPLATE_ID = t.TEMPLATE_ID) AS FIELD_COUNT
+		  FROM CHARACTER_SHEET_TEMPLATE t
+		 WHERE t.TEMPLATE_ID = #{templateId}
+		   AND t.MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="countByName" resultType="int">
+		SELECT COUNT(*)
+		  FROM CHARACTER_SHEET_TEMPLATE
+		 WHERE MEMBER_ID = #{memberId}
+		   AND UPPER(TRIM(TEMPLATE_NAME)) = UPPER(TRIM(#{templateName}))
+		<if test="excludeId != null">
+		   AND TEMPLATE_ID &lt;&gt; #{excludeId}
+		</if>
+	</select>
+
+	<insert id="insertTemplate" parameterType="com.ha.writerfilm.character.TemplateInsertParam">
+		<selectKey keyProperty="templateId" resultType="long" order="BEFORE">
+			SELECT SEQ_TEMPLATE_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO CHARACTER_SHEET_TEMPLATE (TEMPLATE_ID, MEMBER_ID, TEMPLATE_NAME, DESCRIPTION, CREATED_AT, UPDATED_AT)
+		VALUES (#{templateId}, #{memberId}, #{templateName}, #{description}, SYSTIMESTAMP, SYSTIMESTAMP)
+	</insert>
+
+	<update id="updateTemplate">
+		UPDATE CHARACTER_SHEET_TEMPLATE
+		   SET TEMPLATE_NAME = #{templateName},
+		       DESCRIPTION = #{description},
+		       UPDATED_AT = SYSTIMESTAMP
+		 WHERE TEMPLATE_ID = #{templateId}
+		   AND MEMBER_ID = #{memberId}
+	</update>
+
+	<!-- 양식 항목은 FK ON DELETE CASCADE로 함께 삭제된다. 이미 작품에 복사된 속성(CHARACTER_FIELD)에는 영향 없음 -->
+	<delete id="deleteTemplate">
+		DELETE FROM CHARACTER_SHEET_TEMPLATE WHERE TEMPLATE_ID = #{templateId} AND MEMBER_ID = #{memberId}
+	</delete>
+
+	<select id="findFields" resultMap="templateFieldMap">
+		SELECT TEMPLATE_FIELD_ID, TEMPLATE_ID, FIELD_NAME, FIELD_TYPE, IS_REQUIRED, DISPLAY_ORDER, HELP_TEXT, OPTIONS_DATA
+		  FROM CHARACTER_SHEET_TEMPLATE_FIELD
+		 WHERE TEMPLATE_ID = #{templateId}
+		 ORDER BY DISPLAY_ORDER, TEMPLATE_FIELD_ID
+	</select>
+
+	<insert id="insertField" parameterType="com.ha.writerfilm.character.TemplateFieldRow">
+		<selectKey keyProperty="templateFieldId" resultType="long" order="BEFORE">
+			SELECT SEQ_TEMPLATE_FIELD_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO CHARACTER_SHEET_TEMPLATE_FIELD
+		       (TEMPLATE_FIELD_ID, TEMPLATE_ID, FIELD_NAME, FIELD_TYPE, IS_REQUIRED, DISPLAY_ORDER, HELP_TEXT, OPTIONS_DATA)
+		VALUES (#{templateFieldId}, #{templateId}, #{fieldName}, #{fieldType}, #{isRequired}, #{displayOrder},
+		        #{helpText}, #{optionsData,jdbcType=CLOB})
+	</insert>
+
+	<delete id="deleteFields">
+		DELETE FROM CHARACTER_SHEET_TEMPLATE_FIELD WHERE TEMPLATE_ID = #{templateId}
+	</delete>
+</mapper>

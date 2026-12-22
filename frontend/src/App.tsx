@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import { NovelProvider } from './auth/NovelContext';
@@ -12,6 +12,15 @@ import AccountPage from './pages/AccountPage';
 
 // 에디터(TipTap)는 용량이 커서 에디터 화면에 들어갈 때만 불러온다.
 const EditorPage = lazy(() => import('./pages/EditorPage'));
+
+// 2단계 화면도 들어갈 때만 불러온다.
+const StoryboardPage = lazy(() => import('./pages/StoryboardPage'));
+const CharactersPage = lazy(() => import('./pages/CharactersPage'));
+const WorldPage = lazy(() => import('./pages/WorldPage'));
+
+function Lazy({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<div className="p-6 text-sm text-slate-400">불러오는 중…</div>}>{children}</Suspense>;
+}
 
 const editor = (
   <Suspense fallback={<div className="p-6 text-sm text-slate-400">에디터 불러오는 중…</div>}>
@@ -43,6 +52,9 @@ export default function App() {
           <Route path="novels" element={<NovelsPage />} />
           <Route path="editor" element={editor} />
           <Route path="editor/:chapterId" element={editor} />
+          <Route path="storyboard" element={<Lazy><StoryboardPage /></Lazy>} />
+          <Route path="characters" element={<Lazy><CharactersPage /></Lazy>} />
+          <Route path="world" element={<Lazy><WorldPage /></Lazy>} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="stats" element={<StatsPage />} />
           <Route path="account" element={<AccountPage />} />

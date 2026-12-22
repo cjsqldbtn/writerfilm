@@ -1,5 +1,6 @@
 package com.ha.writerfilm.schedule;
 
+import com.ha.writerfilm.member.settings.DailyMinimum;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -92,4 +93,9 @@ public interface ScheduleService {
      * 호출자의 트랜잭션 안에서 실행된다.
      */
     void freezePastSnapshots(Long memberId);
+
+    /**
+     * 날짜별 스트릭 집필일 기준량 (v4.3). [from, to] 중 지난 날짜는 전체 공통 스냅샷의 MIN_DAILY_COUNT, 나머지는 현재 설정.
+     */
+    DailyMinimum dailyMinimum(Long memberId, LocalDate from, LocalDate to);
 }

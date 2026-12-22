@@ -1,5 +1,6 @@
 package com.ha.writerfilm.dashboard.habit;
 
+import com.ha.writerfilm.member.settings.DailyMinimum;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -180,5 +181,18 @@ class StreakCalculatorTest {
     void 기준량이_0이어도_쓰지_않은_날은_집필일이_아니다() {
         assertFalse(StreakCalculator.isWritingDay(DailyAmount.ZERO, 0));
         assertTrue(StreakCalculator.isWritingDay(new DailyAmount(1, 0), 0));
+    }
+
+    @Test
+    void 지난_날짜는_고정된_기준량으로_판정한다() {
+        // 어제까지는 기준 50자였고 오늘 200자로 올렸다: 어제·그제 80자는 그대로 집필일
+        write(0, 300);
+        write(1, 80);
+        write(2, 80);
+        DailyMinimum min = new DailyMinimum(200, Map.of(TODAY.minusDays(1), 50, TODAY.minusDays(2), 50));
+        assertEquals(3, StreakCalculator.currentStreak(TODAY, TODAY.minusDays(730), amounts, rest, min));
+        // 스냅샷이 없으면 현재 기준(200)으로 판정해 끊긴다
+        assertEquals(1, StreakCalculator.currentStreak(TODAY, TODAY.minusDays(730), amounts, rest,
+                DailyMinimum.constant(200)));
     }
 }

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.version.VersionMapper">
+
+	<resultMap id="versionDetailMap" type="com.ha.writerfilm.version.dto.VersionDetailDto">
+		<id property="versionId" column="VERSION_ID"/>
+		<result property="chapterId" column="CHAPTER_ID"/>
+		<result property="novelId" column="NOVEL_ID"/>
+		<result property="versionType" column="VERSION_TYPE"/>
+		<result property="versionMemo" column="VERSION_MEMO"/>
+		<result property="wordCount" column="WORD_COUNT"/>
+		<result property="createdAt" column="CREATED_AT"/>
+		<result property="content" column="CONTENT" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<!-- 아래 조회는 모두 삭제되지 않은 작품(IS_DELETED = 0)의 회차 버전만 반환한다 -->
+	<select id="findByChapterId" resultType="com.ha.writerfilm.version.dto.VersionSummaryDto">
+		SELECT v.VERSION_ID, v.CHAPTER_ID, c.NOVEL_ID, v.VERSION_TYPE, v.VERSION_MEMO, v.WORD_COUNT, v.CREATED_AT
+		  FROM WRITING_VERSION v
+		  JOIN CHAPTER c ON c.CHAPTER_ID = v.CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE v.CHAPTER_ID = #{chapterId}
+		 ORDER BY v.CREATED_AT DESC, v.VERSION_ID DESC
+	</select>
+
+	<select id="findSummaryById" resultType="com.ha.writerfilm.version.dto.VersionSummaryDto">
+		SELECT v.VERSION_ID, v.CHAPTER_ID, c.NOVEL_ID, v.VERSION_TYPE, v.VERSION_MEMO, v.WORD_COUNT, v.CREATED_AT
+		  FROM WRITING_VERSION v
+		  JOIN CHAPTER c ON c.CHAPTER_ID = v.CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE v.VERSION_ID = #{versionId}
+	</select>
+
+	<select id="findDetailById" resultMap="versionDetailMap">
+		SELECT v.VERSION_ID, v.CHAPTER_ID, c.NOVEL_ID, v.VERSION_TYPE, v.VERSION_MEMO, v.WORD_COUNT, v.CREATED_AT,
+		       v.CONTENT
+		  FROM WRITING_VERSION v
+		  JOIN CHAPTER c ON c.CHAPTER_ID = v.CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE v.VERSION_ID = #{versionId}
+	</select>
+
+	<!--
+		마지막 버전과 경과 시간. CREATED_AT은 SYSTIMESTAMP(DB 서버 시간대의 현지 시각)로 기록하므로
+		경과 시간도 DB 시각으로 계산한다 (앱 서버 Clock과 DB 서버 시간대가 달라도 정확하도록).
+		호출자는 자동 저장으로 회차 행을 이미 갱신(행 잠금)한 상태이므로 같은 회차에 대한 판단은 직렬화된다.
+	-->
+	<select id="findLatest" resultType="com.ha.writerfilm.version.dto.LatestVersionInfo">
+		SELECT VERSION_ID, CONTENT_HASH, ELAPSED_SECONDS
+		  FROM (SELECT VERSION_ID, CONTENT_HASH,
+		               ROUND((CAST(SYSTIMESTAMP AS DATE) - CAST(CREATED_AT AS DATE)) * 86400) AS ELAPSED_SECONDS
+		          FROM WRITING_VERSION
+		         WHERE CHAPTER_ID = #{chapterId}
+		         ORDER BY CREATED_AT DESC, VERSION_ID DESC)
+		 WHERE ROWNUM = 1
+	</select>
+
+	<!-- CONTENT는 NOT NULL CLOB: Oracle은 빈 문자열 바인딩을 NULL로 저장하므로 빈 원고는 바인딩하지 않고 EMPTY_CLOB()으로 저장한다 -->
+	<insert id="insert" parameterType="com.ha.writerfilm.version.VersionInsertParam">
+		<selectKey keyProperty="versionId" resultType="long" order="BEFORE">
+			SELECT SEQ_VERSION_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO WRITING_VERSION
+		       (VERSION_ID, CHAPTER_ID, CONTENT, WORD_COUNT, VERSION_TYPE, VERSION_MEMO, CONTENT_HASH, CREATED_AT)
+		VALUES (#{versionId}, #{chapterId},
+		        <choose>
+		        	<when test="content == null or content.isEmpty()">EMPTY_CLOB()</when>
+		        	<otherwise>#{content,jdbcType=CLOB}</otherwise>
+		        </choose>, #{wordCount},
+		        #{versionType}, #{versionMemo,jdbcType=VARCHAR}, #{contentHash}, SYSTIMESTAMP)
+	</insert>
+
+	<update id="updateMemo">
+		UPDATE WRITING_VERSION SET VERSION_MEMO = #{versionMemo,jdbcType=VARCHAR} WHERE VERSION_ID = #{versionId}
+	</update>
+
+	<delete id="delete">
+		DELETE FROM WRITING_VERSION WHERE VERSION_ID = #{versionId}
+	</delete>
+
+	<delete id="pruneAuto">
+		DELETE FROM WRITING_VERSION
+		 WHERE VERSION_ID IN (
+		       SELECT VERSION_ID
+		         FROM (SELECT VERSION_ID,
+		                      ROW_NUMBER() OVER (ORDER BY CREATED_AT DESC, VERSION_ID DESC) AS RN
+		                 FROM WRITING_VERSION
+		                WHERE CHAPTER_ID = #{chapterId}
+		                  AND VERSION_TYPE = 'AUTO')
+		        WHERE RN &gt; #{keep})
+	</delete>
+	<!-- 공백 기준 변경 시 글자 수 재계산 (작품 삭제 여부와 무관하게 회차 재계산과 같은 범위) -->
+	<select id="findIdsForRecount" resultType="long">
+		SELECT VERSION_ID FROM WRITING_VERSION WHERE CHAPTER_ID = #{chapterId} ORDER BY VERSION_ID
+	</select>
+
+	<select id="findContentForRecount" resultMap="versionDetailMap">
+		SELECT v.VERSION_ID, v.CHAPTER_ID, c.NOVEL_ID, v.VERSION_TYPE, v.VERSION_MEMO, v.WORD_COUNT, v.CREATED_AT, v.CONTENT
+		  FROM WRITING_VERSION v
+		  JOIN CHAPTER c ON c.CHAPTER_ID = v.CHAPTER_ID
+		 WHERE v.VERSION_ID = #{versionId}
+	</select>
+
+	<update id="updateWordCountOnly">
+		UPDATE WRITING_VERSION SET WORD_COUNT = #{wordCount} WHERE VERSION_ID = #{versionId}
+	</update>
+
+</mapper>

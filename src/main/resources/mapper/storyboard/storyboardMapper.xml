@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.storyboard.StoryboardMapper">
+
+	<!-- 모든 조회는 삭제되지 않은 작품(IS_DELETED = 0)을 거쳐서만 행을 반환한다 -->
+
+	<resultMap id="itemRowMap" type="com.ha.writerfilm.storyboard.SbItemRow">
+		<id property="itemId" column="ITEM_ID"/>
+		<result property="novelId" column="NOVEL_ID"/>
+		<result property="storyboardChapterId" column="STORYBOARD_CHAPTER_ID"/>
+		<result property="storyboardChapterTitle" column="SB_CHAPTER_TITLE"/>
+		<result property="storyboardChapterOrder" column="SB_CHAPTER_ORDER"/>
+		<result property="itemType" column="ITEM_TYPE"/>
+		<result property="title" column="TITLE"/>
+		<result property="content" column="CONTENT" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+		<result property="status" column="STATUS"/>
+		<result property="needsCheck" column="NEEDS_CHECK"/>
+		<result property="displayOrder" column="DISPLAY_ORDER"/>
+		<result property="linkRole" column="LINK_ROLE"/>
+	</resultMap>
+
+	<sql id="itemColumns">
+		i.ITEM_ID, sc.NOVEL_ID, i.STORYBOARD_CHAPTER_ID, sc.TITLE AS SB_CHAPTER_TITLE, sc.CHAPTER_ORDER AS SB_CHAPTER_ORDER,
+		i.ITEM_TYPE, i.TITLE, i.CONTENT, i.STATUS, i.NEEDS_CHECK, i.DISPLAY_ORDER
+	</sql>
+
+	<sql id="linkColumns">
+		l.ITEM_ID, l.CHAPTER_ID, c.CHAPTER_NO, c.TITLE AS CHAPTER_TITLE, l.LINK_ROLE, l.CREATED_AT
+	</sql>
+
+	<!-- Oracle 11g 식별자 30자 제한 때문에 별칭은 짧게 두고 resultMap으로 매핑한다 -->
+	<resultMap id="relationRowMap" type="com.ha.writerfilm.storyboard.SbRelationRow">
+		<id property="relationId" column="RELATION_ID"/>
+		<result property="relationType" column="RELATION_TYPE"/>
+		<result property="sourceItemId" column="S_ITEM_ID"/>
+		<result property="sourceTitle" column="S_TITLE"/>
+		<result property="sourceItemType" column="S_ITEM_TYPE"/>
+		<result property="sourceStatus" column="S_STATUS"/>
+		<result property="sourceNeedsCheck" column="S_NEEDS_CHECK"/>
+		<result property="sourceStoryboardChapterId" column="S_SBC_ID"/>
+		<result property="sourceStoryboardChapterTitle" column="S_SBC_TITLE"/>
+		<result property="targetItemId" column="T_ITEM_ID"/>
+		<result property="targetTitle" column="T_TITLE"/>
+		<result property="targetItemType" column="T_ITEM_TYPE"/>
+		<result property="targetStatus" column="T_STATUS"/>
+		<result property="targetNeedsCheck" column="T_NEEDS_CHECK"/>
+		<result property="targetStoryboardChapterId" column="T_SBC_ID"/>
+		<result property="targetStoryboardChapterTitle" column="T_SBC_TITLE"/>
+	</resultMap>
+
+	<sql id="relationSelect">
+		SELECT r.RELATION_ID, r.RELATION_TYPE,
+		       s.ITEM_ID AS S_ITEM_ID, s.TITLE AS S_TITLE, s.ITEM_TYPE AS S_ITEM_TYPE,
+		       s.STATUS AS S_STATUS, s.NEEDS_CHECK AS S_NEEDS_CHECK,
+		       ssc.STORYBOARD_CHAPTER_ID AS S_SBC_ID, ssc.TITLE AS S_SBC_TITLE,
+		       t.ITEM_ID AS T_ITEM_ID, t.TITLE AS T_TITLE, t.ITEM_TYPE AS T_ITEM_TYPE,
+		       t.STATUS AS T_STATUS, t.NEEDS_CHECK AS T_NEEDS_CHECK,
+		       tsc.STORYBOARD_CHAPTER_ID AS T_SBC_ID, tsc.TITLE AS T_SBC_TITLE
+		  FROM STORYBOARD_ITEM_RELATION r
+		  JOIN STORYBOARD_ITEM s ON s.ITEM_ID = r.SOURCE_ITEM_ID
+		  JOIN STORYBOARD_CHAPTER ssc ON ssc.STORYBOARD_CHAPTER_ID = s.STORYBOARD_CHAPTER_ID
+		  JOIN STORYBOARD_ITEM t ON t.ITEM_ID = r.TARGET_ITEM_ID
+		  JOIN STORYBOARD_CHAPTER tsc ON tsc.STORYBOARD_CHAPTER_ID = t.STORYBOARD_CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = ssc.NOVEL_ID AND n.IS_DELETED = 0
+	</sql>
+
+	<!-- ===================== 소유 작품 확인 / 잠금 ===================== -->
+
+	<select id="lockNovel" resultType="long">
+		SELECT NOVEL_ID FROM NOVEL WHERE NOVEL_ID = #{novelId} AND IS_DELETED = 0 FOR UPDATE
+	</select>
+
+	<select id="findNovelIdBySbChapter" resultType="long">
+		SELECT sc.NOVEL_ID
+		  FROM STORYBOARD_CHAPTER sc
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE sc.STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+	</select>
+
+	<select id="findNovelIdByItem" resultType="long">
+		SELECT sc.NOVEL_ID
+		  FROM STORYBOARD_ITEM i
+		  JOIN STORYBOARD_CHAPTER sc ON sc.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE i.ITEM_ID = #{itemId}
+	</select>
+
+	<select id="findNovelIdByRelation" resultType="long">
+		SELECT sc.NOVEL_ID
+		  FROM STORYBOARD_ITEM_RELATION r
+		  JOIN STORYBOARD_ITEM i ON i.ITEM_ID = r.SOURCE_ITEM_ID
+		  JOIN STORYBOARD_CHAPTER sc ON sc.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE r.RELATION_ID = #{relationId}
+	</select>
+
+	<select id="findNovelIdByManuscriptChapter" resultType="long">
+		SELECT c.NOVEL_ID
+		  FROM CHAPTER c
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE c.CHAPTER_ID = #{chapterId}
+	</select>
+
+	<!-- ===================== 스토리보드 챕터 ===================== -->
+
+	<select id="findSbChaptersByNovel" resultType="com.ha.writerfilm.storyboard.dto.StoryboardChapterDto">
+		SELECT sc.STORYBOARD_CHAPTER_ID, sc.NOVEL_ID, sc.CHAPTER_ORDER, sc.TITLE
+		  FROM STORYBOARD_CHAPTER sc
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE sc.NOVEL_ID = #{novelId}
+		 ORDER BY sc.CHAPTER_ORDER, sc.STORYBOARD_CHAPTER_ID
+	</select>
+
+	<select id="findSbChapter" resultType="com.ha.writerfilm.storyboard.dto.StoryboardChapterDto">
+		SELECT sc.STORYBOARD_CHAPTER_ID, sc.NOVEL_ID, sc.CHAPTER_ORDER, sc.TITLE
+		  FROM STORYBOARD_CHAPTER sc
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE sc.STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+	</select>
+
+	<select id="findSbChapterIdsByNovel" resultType="long">
+		SELECT STORYBOARD_CHAPTER_ID FROM STORYBOARD_CHAPTER WHERE NOVEL_ID = #{novelId}
+	</select>
+
+	<select id="nextSbChapterOrder" resultType="int">
+		SELECT NVL(MAX(CHAPTER_ORDER), 0) + 1 FROM STORYBOARD_CHAPTER WHERE NOVEL_ID = #{novelId}
+	</select>
+
+	<insert id="insertSbChapter" parameterType="com.ha.writerfilm.storyboard.SbChapterInsertParam">
+		<selectKey keyProperty="storyboardChapterId" resultType="long" order="BEFORE">
+			SELECT SEQ_SB_CHAPTER_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO STORYBOARD_CHAPTER (STORYBOARD_CHAPTER_ID, NOVEL_ID, CHAPTER_ORDER, TITLE)
+		VALUES (#{storyboardChapterId}, #{novelId}, #{chapterOrder}, #{title})
+	</insert>
+
+	<update id="updateSbChapterTitle">
+		UPDATE STORYBOARD_CHAPTER SET TITLE = #{title} WHERE STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+	</update>
+
+	<update id="updateSbChapterOrder">
+		UPDATE STORYBOARD_CHAPTER
+		   SET CHAPTER_ORDER = #{chapterOrder}
+		 WHERE STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+		   AND NOVEL_ID = #{novelId}
+	</update>
+
+	<!-- 소속 항목, 항목의 회차 연결과 관계는 FK ON DELETE CASCADE로 함께 삭제된다 -->
+	<delete id="deleteSbChapter">
+		DELETE FROM STORYBOARD_CHAPTER WHERE STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+	</delete>
+
+	<update id="shiftSbChaptersAfter">
+		UPDATE STORYBOARD_CHAPTER
+		   SET CHAPTER_ORDER = CHAPTER_ORDER - 1
+		 WHERE NOVEL_ID = #{novelId}
+		   AND CHAPTER_ORDER &gt; #{chapterOrder}
+	</update>
+
+	<!-- ===================== 스토리 항목 ===================== -->
+
+	<select id="findItemsByNovel" resultMap="itemRowMap">
+		SELECT <include refid="itemColumns"/>
+		  FROM STORYBOARD_ITEM i
+		  JOIN STORYBOARD_CHAPTER sc ON sc.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE sc.NOVEL_ID = #{novelId}
+		<if test="needsCheckOnly">
+		   AND i.NEEDS_CHECK = 1
+		</if>
+		 ORDER BY sc.CHAPTER_ORDER, sc.STORYBOARD_CHAPTER_ID, i.DISPLAY_ORDER, i.ITEM_ID
+	</select>
+
+	<select id="findItem" resultMap="itemRowMap">
+		SELECT <include refid="itemColumns"/>
+		  FROM STORYBOARD_ITEM i
+		  JOIN STORYBOARD_CHAPTER sc ON sc.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE i.ITEM_ID = #{itemId}
+	</select>
+
+	<select id="findItemIdsBySbChapter" resultType="long">
+		SELECT ITEM_ID FROM STORYBOARD_ITEM WHERE STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+	</select>
+
+	<select id="nextItemOrder" resultType="int">
+		SELECT NVL(MAX(DISPLAY_ORDER), 0) + 1 FROM STORYBOARD_ITEM WHERE STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+	</select>
+
+	<insert id="insertItem" parameterType="com.ha.writerfilm.storyboard.SbItemParam">
+		<selectKey keyProperty="itemId" resultType="long" order="BEFORE">
+			SELECT SEQ_SB_ITEM_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO STORYBOARD_ITEM (ITEM_ID, STORYBOARD_CHAPTER_ID, ITEM_TYPE, TITLE, CONTENT, STATUS, NEEDS_CHECK, DISPLAY_ORDER)
+		VALUES (#{itemId}, #{storyboardChapterId}, #{itemType}, #{title}, #{content,jdbcType=CLOB}, #{status},
+		        #{needsCheck}, #{displayOrder})
+	</insert>
+
+	<update id="updateItem" parameterType="com.ha.writerfilm.storyboard.SbItemParam">
+		UPDATE STORYBOARD_ITEM
+		   SET ITEM_TYPE = #{itemType},
+		       TITLE = #{title},
+		       CONTENT = #{content,jdbcType=CLOB},
+		       STATUS = #{status},
+		       NEEDS_CHECK = #{needsCheck}
+		 WHERE ITEM_ID = #{itemId}
+	</update>
+
+	<update id="updateNeedsCheck">
+		UPDATE STORYBOARD_ITEM SET NEEDS_CHECK = #{needsCheck} WHERE ITEM_ID = #{itemId}
+	</update>
+
+	<update id="updateItemOrder">
+		UPDATE STORYBOARD_ITEM
+		   SET DISPLAY_ORDER = #{displayOrder}
+		 WHERE ITEM_ID = #{itemId}
+		   AND STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+	</update>
+
+	<update id="moveItem">
+		UPDATE STORYBOARD_ITEM
+		   SET STORYBOARD_CHAPTER_ID = #{storyboardChapterId},
+		       DISPLAY_ORDER = #{displayOrder}
+		 WHERE ITEM_ID = #{itemId}
+	</update>
+
+	<!-- 회차 연결과 관계는 FK ON DELETE CASCADE로 함께 삭제된다 -->
+	<delete id="deleteItem">
+		DELETE FROM STORYBOARD_ITEM WHERE ITEM_ID = #{itemId}
+	</delete>
+
+	<update id="shiftItemsAfter">
+		UPDATE STORYBOARD_ITEM
+		   SET DISPLAY_ORDER = DISPLAY_ORDER - 1
+		 WHERE STORYBOARD_CHAPTER_ID = #{storyboardChapterId}
+		   AND DISPLAY_ORDER &gt; #{displayOrder}
+	</update>
+
+	<select id="countItemsByNovel" resultType="int">
+		SELECT COUNT(*)
+		  FROM STORYBOARD_ITEM i
+		  JOIN STORYBOARD_CHAPTER sc ON sc.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		 WHERE sc.NOVEL_ID = #{novelId}
+		<if test="needsCheckOnly">
+		   AND i.NEEDS_CHECK = 1
+		</if>
+	</select>
+
+	<!-- ===================== 항목 - 원고 회차 연결 ===================== -->
+
+	<select id="findLinksByNovel" resultType="com.ha.writerfilm.storyboard.dto.ItemChapterLinkDto">
+		SELECT <include refid="linkColumns"/>
+		  FROM STORYBOARD_ITEM_CHAPTER l
+		  JOIN CHAPTER c ON c.CHAPTER_ID = l.CHAPTER_ID
+		  JOIN STORYBOARD_ITEM i ON i.ITEM_ID = l.ITEM_ID
+		  JOIN STORYBOARD_CHAPTER sc ON sc.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE sc.NOVEL_ID = #{novelId}
+		 ORDER BY l.ITEM_ID, c.CHAPTER_NO
+	</select>
+
+	<select id="findLinksByItem" resultType="com.ha.writerfilm.storyboard.dto.ItemChapterLinkDto">
+		SELECT <include refid="linkColumns"/>
+		  FROM STORYBOARD_ITEM_CHAPTER l
+		  JOIN CHAPTER c ON c.CHAPTER_ID = l.CHAPTER_ID
+		 WHERE l.ITEM_ID = #{itemId}
+		 ORDER BY c.CHAPTER_NO
+	</select>
+
+	<select id="existsLink" resultType="int">
+		SELECT COUNT(*) FROM STORYBOARD_ITEM_CHAPTER WHERE ITEM_ID = #{itemId} AND CHAPTER_ID = #{chapterId}
+	</select>
+
+	<insert id="insertLink" parameterType="com.ha.writerfilm.storyboard.SbLinkInsertParam">
+		<selectKey keyProperty="itemChapterId" resultType="long" order="BEFORE">
+			SELECT SEQ_SB_ITEM_CH_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO STORYBOARD_ITEM_CHAPTER (ITEM_CHAPTER_ID, ITEM_ID, CHAPTER_ID, LINK_ROLE, CREATED_AT)
+		VALUES (#{itemChapterId}, #{itemId}, #{chapterId}, #{linkRole}, SYSTIMESTAMP)
+	</insert>
+
+	<update id="updateLinkRole">
+		UPDATE STORYBOARD_ITEM_CHAPTER
+		   SET LINK_ROLE = #{linkRole}
+		 WHERE ITEM_ID = #{itemId}
+		   AND CHAPTER_ID = #{chapterId}
+	</update>
+
+	<delete id="deleteLink">
+		DELETE FROM STORYBOARD_ITEM_CHAPTER WHERE ITEM_ID = #{itemId} AND CHAPTER_ID = #{chapterId}
+	</delete>
+
+	<select id="findItemsLinkedToChapter" resultMap="itemRowMap">
+		SELECT <include refid="itemColumns"/>, x.LINK_ROLE
+		  FROM STORYBOARD_ITEM_CHAPTER x
+		  JOIN STORYBOARD_ITEM i ON i.ITEM_ID = x.ITEM_ID
+		  JOIN STORYBOARD_CHAPTER sc ON sc.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		  JOIN NOVEL n ON n.NOVEL_ID = sc.NOVEL_ID AND n.IS_DELETED = 0
+		 WHERE x.CHAPTER_ID = #{chapterId}
+		 ORDER BY i.NEEDS_CHECK DESC, sc.CHAPTER_ORDER, sc.STORYBOARD_CHAPTER_ID, i.DISPLAY_ORDER, i.ITEM_ID
+	</select>
+
+	<select id="findLinksOfItemsLinkedToChapter" resultType="com.ha.writerfilm.storyboard.dto.ItemChapterLinkDto">
+		SELECT <include refid="linkColumns"/>
+		  FROM STORYBOARD_ITEM_CHAPTER l
+		  JOIN CHAPTER c ON c.CHAPTER_ID = l.CHAPTER_ID
+		 WHERE l.ITEM_ID IN (SELECT x.ITEM_ID FROM STORYBOARD_ITEM_CHAPTER x WHERE x.CHAPTER_ID = #{chapterId})
+		 ORDER BY l.ITEM_ID, c.CHAPTER_NO
+	</select>
+
+	<!-- ===================== 항목 간 관계 ===================== -->
+
+	<select id="findRelationsByNovel" resultMap="relationRowMap">
+		<include refid="relationSelect"/>
+		 WHERE ssc.NOVEL_ID = #{novelId}
+		 ORDER BY r.RELATION_TYPE, ssc.CHAPTER_ORDER, s.DISPLAY_ORDER, tsc.CHAPTER_ORDER, t.DISPLAY_ORDER, r.RELATION_ID
+	</select>
+
+	<select id="findRelationsByItem" resultMap="relationRowMap">
+		<include refid="relationSelect"/>
+		 WHERE (r.SOURCE_ITEM_ID = #{itemId} OR r.TARGET_ITEM_ID = #{itemId})
+		 ORDER BY r.RELATION_TYPE, r.RELATION_ID
+	</select>
+
+	<select id="findRelation" resultMap="relationRowMap">
+		<include refid="relationSelect"/>
+		 WHERE r.RELATION_ID = #{relationId}
+	</select>
+
+	<select id="countRelationsBetween" resultType="int">
+		SELECT COUNT(*)
+		  FROM STORYBOARD_ITEM_RELATION
+		 WHERE (SOURCE_ITEM_ID = #{itemA} AND TARGET_ITEM_ID = #{itemB})
+		    OR (SOURCE_ITEM_ID = #{itemB} AND TARGET_ITEM_ID = #{itemA})
+	</select>
+
+	<insert id="insertRelation" parameterType="com.ha.writerfilm.storyboard.SbRelationInsertParam">
+		<selectKey keyProperty="relationId" resultType="long" order="BEFORE">
+			SELECT SEQ_SB_REL_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO STORYBOARD_ITEM_RELATION (RELATION_ID, SOURCE_ITEM_ID, TARGET_ITEM_ID, RELATION_TYPE)
+		VALUES (#{relationId}, #{sourceItemId}, #{targetItemId}, #{relationType})
+	</insert>
+
+	<delete id="deleteRelation">
+		DELETE FROM STORYBOARD_ITEM_RELATION WHERE RELATION_ID = #{relationId}
+	</delete>
+</mapper>

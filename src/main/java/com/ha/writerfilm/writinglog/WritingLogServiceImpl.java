@@ -10,7 +10,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ha.writerfilm.common.security.NovelAccessValidator;
-import com.ha.writerfilm.member.settings.MemberSettingsService;
+import com.ha.writerfilm.member.settings.DailyMinimum;
+import com.ha.writerfilm.schedule.ScheduleService;
 import com.ha.writerfilm.writinglog.dto.WritingLogDailyTotal;
 import com.ha.writerfilm.writinglog.dto.WritingLogRowDto;
 import com.ha.writerfilm.writinglog.dto.WritingLogSummaryDto;
@@ -20,14 +21,14 @@ public class WritingLogServiceImpl implements WritingLogService {
     private final WritingLogMapper mapper;
     private final NovelAccessValidator accessValidator;
     private final Clock clock;
-    private final MemberSettingsService settingsService;
+    private final ScheduleService scheduleService;
 
     public WritingLogServiceImpl(WritingLogMapper mapper, NovelAccessValidator accessValidator, Clock clock,
-            MemberSettingsService settingsService) {
+            ScheduleService scheduleService) {
         this.mapper = mapper;
         this.accessValidator = accessValidator;
         this.clock = clock;
-        this.settingsService = settingsService;
+        this.scheduleService = scheduleService;
     }
 
     @Override
@@ -72,7 +73,7 @@ public class WritingLogServiceImpl implements WritingLogService {
         WritingLogSummary.Unit u = WritingLogSummary.parseUnit(unit);
         WritingLogSummary.validateRange(u, from, to);
         accessValidator.checkOwnerIfPresent(memberId, novelId);
-        int minDailyCount = settingsService.get(memberId).minDailyCount();
+        DailyMinimum minDailyCount = scheduleService.dailyMinimum(memberId, from, to);
         List<WritingLogDailyTotal> days = mapper.findDailyTotalsByMember(memberId, from, to.plusDays(1), novelId);
         return WritingLogSummary.aggregate(u, from, to, days, minDailyCount);
     }

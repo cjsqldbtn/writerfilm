@@ -54,6 +54,15 @@ public final class SnapshotPlanner {
      */
     public static List<DaySnapshotDto> plan(Long memberId, Collection<Long> scopes, Collection<DayRuleDto> rules,
             Collection<DaySnapshotDto> existing, boolean excludeWeekends, LocalDate from, LocalDate to) {
+        return plan(memberId, scopes, rules, existing, excludeWeekends, null, from, to);
+    }
+
+    /**
+     * @param minDailyCount 현재 하루 최소 집필량 설정. 전체 공통 스냅샷 행에만 저장한다(v4.3).
+     */
+    public static List<DaySnapshotDto> plan(Long memberId, Collection<Long> scopes, Collection<DayRuleDto> rules,
+            Collection<DaySnapshotDto> existing, boolean excludeWeekends, Integer minDailyCount, LocalDate from,
+            LocalDate to) {
         List<DaySnapshotDto> result = new ArrayList<>();
         if (from.isAfter(to)) {
             return result;
@@ -69,8 +78,12 @@ public final class SnapshotPlanner {
                     continue;
                 }
                 DayResolver.RuleLayer layer = resolver.ruleLayer(d);
-                result.add(new DaySnapshotDto(memberId, scope, d, layer.ruleDayType(), layer.ruleScope(),
-                        layer.ruleMemo(), layer.weekendExcluded()));
+                DaySnapshotDto snapshot = new DaySnapshotDto(memberId, scope, d, layer.ruleDayType(),
+                        layer.ruleScope(), layer.ruleMemo(), layer.weekendExcluded());
+                if (scope == null) {
+                    snapshot.setMinDailyCount(minDailyCount);
+                }
+                result.add(snapshot);
             }
         }
         return result;

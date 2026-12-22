@@ -1,5 +1,6 @@
 package com.ha.writerfilm.writinglog;
 
+import com.ha.writerfilm.member.settings.DailyMinimum;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -89,6 +90,14 @@ class WritingLogSummaryTest {
         // 스트릭과 같은 기준: 추가 글자 수가 0인 날(삭제만 한 날)은 최소 기준이 0이어도 집필일이 아니다
         List<WritingLogSummaryDto> r = WritingLogSummary.aggregate(Unit.MONTH, d("2026-01-01"), d("2026-01-31"),
                 List.of(day("2026-01-02", 0, 10), day("2026-01-03", 1, 0)), 0);
+        assertEquals(1, r.get(0).writingDays());
+    }
+
+    @Test
+    void 집필일은_날짜별_기준량으로_센다() {
+        DailyMinimum min = new DailyMinimum(200, java.util.Map.of(d("2026-01-02"), 50));
+        List<WritingLogSummaryDto> r = WritingLogSummary.aggregate(Unit.MONTH, d("2026-01-01"), d("2026-01-31"),
+                List.of(day("2026-01-02", 80, 0), day("2026-01-03", 80, 0)), min);
         assertEquals(1, r.get(0).writingDays());
     }
 }

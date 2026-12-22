@@ -106,4 +106,13 @@ class SnapshotPlannerTest {
                 .filter(s -> java.util.Objects.equals(novelId, s.getNovelId()) && date.equals(s.getTargetDate()))
                 .findFirst().orElseThrow();
     }
+
+    @Test
+    void 하루_최소_집필량은_공통_스냅샷에만_저장한다() {
+        LocalDate day = LocalDate.of(2026, 12, 14);
+        List<DaySnapshotDto> plan = SnapshotPlanner.plan(MEMBER, Arrays.asList(null, NOVEL), List.of(), List.of(),
+                false, 70, day, day);
+        assertEquals(Integer.valueOf(70), find(plan, null, day).getMinDailyCount());
+        assertNull(find(plan, NOVEL, day).getMinDailyCount());
+    }
 }

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.world.WorldMapper">
+
+	<resultMap id="settingMap" type="com.ha.writerfilm.world.WorldSettingRow">
+		<id property="settingId" column="SETTING_ID"/>
+		<result property="novelId" column="NOVEL_ID"/>
+		<result property="category" column="CATEGORY"/>
+		<result property="title" column="TITLE"/>
+		<result property="content" column="CONTENT" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<sql id="relationColumns">
+		r.RELATION_ID, r.RELATION_TYPE,
+		r.SOURCE_SETTING_ID, s.TITLE AS SOURCE_TITLE, s.CATEGORY AS SOURCE_CATEGORY,
+		r.TARGET_SETTING_ID, t.TITLE AS TARGET_TITLE, t.CATEGORY AS TARGET_CATEGORY
+	</sql>
+
+	<!-- 미리보기: CLOB 앞 200자 (한글 600바이트 이내라 SQL VARCHAR2 4000바이트 제한 안쪽) -->
+	<select id="findSettings" resultType="com.ha.writerfilm.world.dto.WorldSettingSummaryDto">
+		SELECT w.SETTING_ID, w.NOVEL_ID, w.CATEGORY, w.TITLE,
+		       DBMS_LOB.SUBSTR(w.CONTENT, 200, 1) AS CONTENT_PREVIEW,
+		       (SELECT COUNT(*) FROM WORLD_RELATION r
+		         WHERE r.SOURCE_SETTING_ID = w.SETTING_ID OR r.TARGET_SETTING_ID = w.SETTING_ID) AS RELATION_COUNT
+		  FROM WORLD_SETTING w
+		 WHERE w.NOVEL_ID = #{novelId}
+		<if test="category != null">
+		   AND w.CATEGORY = #{category}
+		</if>
+		<if test="keyword != null">
+		   AND (UPPER(w.TITLE) LIKE '%' || UPPER(#{keywordLike}) || '%' ESCAPE '\'
+		        OR DBMS_LOB.INSTR(w.CONTENT, #{keyword}) &gt; 0)
+		</if>
+		 ORDER BY w.CATEGORY, w.TITLE, w.SETTING_ID
+	</select>
+
+	<resultMap id="categoryMap" type="com.ha.writerfilm.world.dto.WorldCategoryDto">
+		<result property="category" column="CATEGORY"/>
+		<result property="count" column="SETTING_COUNT"/>
+	</resultMap>
+
+	<select id="findCategories" resultMap="categoryMap">
+		SELECT CATEGORY, COUNT(*) AS SETTING_COUNT
+		  FROM WORLD_SETTING
+		 WHERE NOVEL_ID = #{novelId}
+		 GROUP BY CATEGORY
+		 ORDER BY CATEGORY
+	</select>
+
+	<select id="findSetting" resultMap="settingMap">
+		SELECT SETTING_ID, NOVEL_ID, CATEGORY, TITLE, CONTENT
+		  FROM WORLD_SETTING
+		 WHERE SETTING_ID = #{settingId}
+	</select>
+
+	<select id="lockSetting" resultType="long">
+		SELECT SETTING_ID FROM WORLD_SETTING WHERE SETTING_ID = #{settingId} FOR UPDATE
+	</select>
+
+	<insert id="insertSetting" parameterType="com.ha.writerfilm.world.WorldSettingRow">
+		<selectKey keyProperty="settingId" resultType="long" order="BEFORE">
+			SELECT SEQ_WORLD_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO WORLD_SETTING (SETTING_ID, NOVEL_ID, CATEGORY, TITLE, CONTENT)
+		VALUES (#{settingId}, #{novelId}, #{category}, #{title}, #{content,jdbcType=CLOB})
+	</insert>
+
+	<update id="updateSetting" parameterType="com.ha.writerfilm.world.WorldSettingRow">
+		UPDATE WORLD_SETTING
+		   SET CATEGORY = #{category},
+		       TITLE = #{title},
+		       CONTENT = #{content,jdbcType=CLOB}
+		 WHERE SETTING_ID = #{settingId}
+	</update>
+
+	<!-- 연결된 관계(WORLD_RELATION)는 FK ON DELETE CASCADE로 함께 삭제된다 -->
+	<delete id="deleteSetting">
+		DELETE FROM WORLD_SETTING WHERE SETTING_ID = #{settingId}
+	</delete>
+
+	<select id="findRelations" resultType="com.ha.writerfilm.world.dto.WorldRelationDto">
+		SELECT <include refid="relationColumns"/>
+		  FROM WORLD_RELATION r
+		  JOIN WORLD_SETTING s ON s.SETTING_ID = r.SOURCE_SETTING_ID
+		  JOIN WORLD_SETTING t ON t.SETTING_ID = r.TARGET_SETTING_ID
+		 WHERE r.SOURCE_SETTING_ID = #{settingId}
+		    OR r.TARGET_SETTING_ID = #{settingId}
+		 ORDER BY r.RELATION_ID
+	</select>
+
+	<select id="findRelationDto" resultType="com.ha.writerfilm.world.dto.WorldRelationDto">
+		SELECT <include refid="relationColumns"/>
+		  FROM WORLD_RELATION r
+		  JOIN WORLD_SETTING s ON s.SETTING_ID = r.SOURCE_SETTING_ID
+		  JOIN WORLD_SETTING t ON t.SETTING_ID = r.TARGET_SETTING_ID
+		 WHERE r.RELATION_ID = #{relationId}
+	</select>
+
+	<select id="findRelation" resultType="com.ha.writerfilm.world.WorldRelationRow">
+		SELECT r.RELATION_ID, r.SOURCE_SETTING_ID, r.TARGET_SETTING_ID, r.RELATION_TYPE, s.NOVEL_ID
+		  FROM WORLD_RELATION r
+		  JOIN WORLD_SETTING s ON s.SETTING_ID = r.SOURCE_SETTING_ID
+		 WHERE r.RELATION_ID = #{relationId}
+	</select>
+
+	<select id="countRelation" resultType="int">
+		SELECT COUNT(*)
+		  FROM WORLD_RELATION
+		 WHERE SOURCE_SETTING_ID = #{sourceSettingId}
+		   AND TARGET_SETTING_ID = #{targetSettingId}
+		   AND UPPER(TRIM(RELATION_TYPE)) = #{relationTypeKey}
+	</select>
+
+	<insert id="insertRelation" parameterType="com.ha.writerfilm.world.WorldRelationRow">
+		<selectKey keyProperty="relationId" resultType="long" order="BEFORE">
+			SELECT SEQ_WORLD_REL_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO WORLD_RELATION (RELATION_ID, SOURCE_SETTING_ID, TARGET_SETTING_ID, RELATION_TYPE)
+		VALUES (#{relationId}, #{sourceSettingId}, #{targetSettingId}, #{relationType})
+	</insert>
+
+	<delete id="deleteRelation">
+		DELETE FROM WORLD_RELATION WHERE RELATION_ID = #{relationId}
+	</delete>
+</mapper>

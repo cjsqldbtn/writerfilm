@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.character.CharacterMapper">
+
+	<resultMap id="valueMap" type="com.ha.writerfilm.character.FieldValueRow">
+		<id property="valueId" column="VALUE_ID"/>
+		<result property="characterId" column="CHARACTER_ID"/>
+		<result property="fieldId" column="FIELD_ID"/>
+		<result property="fieldValue" column="FIELD_VALUE" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<!-- 소프트 삭제(IS_DELETED=1)된 작품은 잠그지 않고 NULL을 반환한다 -->
+	<select id="lockNovel" resultType="long">
+		SELECT NOVEL_ID FROM NOVEL WHERE NOVEL_ID = #{novelId} AND IS_DELETED = 0 FOR UPDATE
+	</select>
+
+	<!-- ===== 캐릭터 ===== -->
+	<select id="findCharacters" resultType="com.ha.writerfilm.character.dto.CharacterSummaryDto">
+		SELECT CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT
+		  FROM CHARACTER
+		 WHERE NOVEL_ID = #{novelId}
+		 ORDER BY CHARACTER_ID
+	</select>
+
+	<select id="findCharacter" resultType="com.ha.writerfilm.character.dto.CharacterSummaryDto">
+		SELECT CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT
+		  FROM CHARACTER
+		 WHERE CHARACTER_ID = #{characterId}
+	</select>
+
+	<select id="lockCharacter" resultType="long">
+		SELECT CHARACTER_ID FROM CHARACTER WHERE CHARACTER_ID = #{characterId} FOR UPDATE
+	</select>
+
+	<insert id="insertCharacter" parameterType="com.ha.writerfilm.character.dto.CharacterSummaryDto">
+		<selectKey keyProperty="characterId" resultType="long" order="BEFORE">
+			SELECT SEQ_CHARACTER_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO CHARACTER (CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT)
+		VALUES (#{characterId}, #{novelId}, #{name}, #{age}, #{height}, #{weight})
+	</insert>
+
+	<update id="updateCharacter" parameterType="com.ha.writerfilm.character.dto.CharacterSummaryDto">
+		UPDATE CHARACTER
+		   SET NAME = #{name},
+		       AGE = #{age},
+		       HEIGHT = #{height},
+		       WEIGHT = #{weight}
+		 WHERE CHARACTER_ID = #{characterId}
+	</update>
+
+	<!-- 사용자 정의 값(CHARACTER_FIELD_VALUE)은 FK ON DELETE CASCADE로 함께 삭제된다 -->
+	<delete id="deleteCharacter">
+		DELETE FROM CHARACTER WHERE CHARACTER_ID = #{characterId}
+	</delete>
+
+	<!-- ===== 속성 값 ===== -->
+	<select id="findValuesByCharacter" resultMap="valueMap">
+		SELECT v.VALUE_ID, v.CHARACTER_ID, v.FIELD_ID, v.FIELD_VALUE
+		  FROM CHARACTER_FIELD_VALUE v
+		 WHERE v.CHARACTER_ID = #{characterId}
+	</select>
+
+	<select id="findValuesByField" resultMap="valueMap">
+		SELECT VALUE_ID, CHARACTER_ID, FIELD_ID, FIELD_VALUE
+		  FROM CHARACTER_FIELD_VALUE
+		 WHERE FIELD_ID = #{fieldId}
+	</select>
+
+	<update id="updateValue">
+		UPDATE CHARACTER_FIELD_VALUE
+		   SET FIELD_VALUE = #{value,jdbcType=CLOB}
+		 WHERE CHARACTER_ID = #{characterId}
+		   AND FIELD_ID = #{fieldId}
+	</update>
+
+	<insert id="insertValue">
+		INSERT INTO CHARACTER_FIELD_VALUE (VALUE_ID, CHARACTER_ID, FIELD_ID, FIELD_VALUE)
+		VALUES (SEQ_CHAR_VAL_ID.NEXTVAL, #{characterId}, #{fieldId}, #{value,jdbcType=CLOB})
+	</insert>
+
+	<delete id="deleteValue">
+		DELETE FROM CHARACTER_FIELD_VALUE WHERE CHARACTER_ID = #{characterId} AND FIELD_ID = #{fieldId}
+	</delete>
+
+	<update id="updateValueById">
+		UPDATE CHARACTER_FIELD_VALUE SET FIELD_VALUE = #{value,jdbcType=CLOB} WHERE VALUE_ID = #{valueId}
+	</update>
+
+	<delete id="deleteValueById">
+		DELETE FROM CHARACTER_FIELD_VALUE WHERE VALUE_ID = #{valueId}
+	</delete>
+
+	<!-- ===== 속성 정의 ===== -->
+	<select id="findFields" resultType="com.ha.writerfilm.character.dto.CharacterFieldDto">
+		SELECT f.FIELD_ID, f.NOVEL_ID, f.FIELD_NAME, f.FIELD_TYPE, f.DISPLAY_ORDER,
+		       (SELECT COUNT(*) FROM CHARACTER_FIELD_VALUE v WHERE v.FIELD_ID = f.FIELD_ID) AS VALUE_COUNT
+		  FROM CHARACTER_FIELD f
+		 WHERE f.NOVEL_ID = #{novelId}
+		 ORDER BY f.DISPLAY_ORDER, f.FIELD_ID
+	</select>
+
+	<select id="findField" resultType="com.ha.writerfilm.character.dto.CharacterFieldDto">
+		SELECT f.FIELD_ID, f.NOVEL_ID, f.FIELD_NAME, f.FIELD_TYPE, f.DISPLAY_ORDER,
+		       (SELECT COUNT(*) FROM CHARACTER_FIELD_VALUE v WHERE v.FIELD_ID = f.FIELD_ID) AS VALUE_COUNT
+		  FROM CHARACTER_FIELD f
+		 WHERE f.FIELD_ID = #{fieldId}
+	</select>
+
+	<select id="nextDisplayOrder" resultType="int">
+		SELECT NVL(MAX(DISPLAY_ORDER), 0) + 1 FROM CHARACTER_FIELD WHERE NOVEL_ID = #{novelId}
+	</select>
+
+	<insert id="insertField" parameterType="com.ha.writerfilm.character.dto.CharacterFieldDto">
+		<selectKey keyProperty="fieldId" resultType="long" order="BEFORE">
+			SELECT SEQ_CHAR_FIELD_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO CHARACTER_FIELD (FIELD_ID, NOVEL_ID, FIELD_NAME, FIELD_TYPE, DISPLAY_ORDER)
+		VALUES (#{fieldId}, #{novelId}, #{fieldName}, #{fieldType}, #{displayOrder})
+	</insert>
+
+	<update id="updateField">
+		UPDATE CHARACTER_FIELD
+		   SET FIELD_NAME = #{fieldName},
+		       FIELD_TYPE = #{fieldType}
+		 WHERE FIELD_ID = #{fieldId}
+	</update>
+
+	<update id="updateDisplayOrder">
+		UPDATE CHARACTER_FIELD
+		   SET DISPLAY_ORDER = #{displayOrder}
+		 WHERE FIELD_ID = #{fieldId}
+		   AND NOVEL_ID = #{novelId}
+	</update>
+
+	<!-- 캐릭터별 값(CHARACTER_FIELD_VALUE)은 FK ON DELETE CASCADE로 함께 삭제된다 -->
+	<delete id="deleteField">
+		DELETE FROM CHARACTER_FIELD WHERE FIELD_ID = #{fieldId}
+	</delete>
+</mapper>

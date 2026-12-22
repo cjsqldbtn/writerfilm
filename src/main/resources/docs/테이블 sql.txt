@@ -1,7 +1,7 @@
 -- ============================================================================
--- 웹소설 통합 집필 관리 시스템 - Oracle Database 11g 전체 DDL 스크립트 v4.2
--- 기준: 설계서 v4.2 7.2 테이블 목록 (v4.1 DDL + DB변경_v4.2.sql 반영본)
--- 용도: 신규 설치용 전체 스크립트. 기존 v4.1 DB는 DB변경_v4.2.sql로 변경한다.
+-- 웹소설 통합 집필 관리 시스템 - Oracle Database 11g 전체 DDL 스크립트 v4.3
+-- 기준: 설계서 v4.3 7.2 테이블 목록 (v4.1 DDL + DB변경_v4.2.sql + DB변경_v4.3.sql 반영본)
+-- 용도: 신규 설치용 전체 스크립트. 기존 v4.1 DB는 DB변경_v4.2.sql → DB변경_v4.3.sql 순서로 변경한다.
 -- 전체 테이블 구성은 이 파일로 확인한다 (ERD 한글정의서는 더 이상 관리하지 않음).
 -- ============================================================================
 
@@ -368,6 +368,7 @@ CREATE TABLE WRITING_DAY_SNAPSHOT (
     RULE_SCOPE       VARCHAR2(10),
     RULE_MEMO        VARCHAR2(200),
     WEEKEND_EXCLUDED NUMBER(1)    DEFAULT 0 NOT NULL,
+    MIN_DAILY_COUNT  NUMBER(10),
     CREATED_AT       TIMESTAMP    DEFAULT SYSTIMESTAMP NOT NULL,
     CONSTRAINT PK_WRITING_DAY_SNAPSHOT PRIMARY KEY (SNAPSHOT_ID),
     CONSTRAINT FK_DSNAP_MEMBER FOREIGN KEY (MEMBER_ID) REFERENCES MEMBER (MEMBER_ID) ON DELETE CASCADE,
@@ -385,6 +386,7 @@ COMMENT ON COLUMN WRITING_DAY_SNAPSHOT.RULE_DAY_TYPE IS '당시 적용된 요일
 COMMENT ON COLUMN WRITING_DAY_SNAPSHOT.RULE_SCOPE IS '당시 적용된 규칙 범위 (NOVEL/GLOBAL)';
 COMMENT ON COLUMN WRITING_DAY_SNAPSHOT.RULE_MEMO IS '당시 규칙 메모';
 COMMENT ON COLUMN WRITING_DAY_SNAPSHOT.WEEKEND_EXCLUDED IS '당시 주말 제외 옵션이 적용된 주말인지 (1/0)';
+COMMENT ON COLUMN WRITING_DAY_SNAPSHOT.MIN_DAILY_COUNT IS '당시 하루 최소 집필량(자). 전체 공통 스냅샷에만 저장, NULL이면 현재 설정 사용';
 COMMENT ON COLUMN WRITING_DAY_SNAPSHOT.CREATED_AT IS '스냅샷 생성일시';
 
 

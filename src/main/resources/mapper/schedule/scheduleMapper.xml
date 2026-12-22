@@ -246,7 +246,7 @@
 
 	<sql id="snapshotColumns">
 		t.SNAPSHOT_ID, t.MEMBER_ID, t.NOVEL_ID, TRUNC(t.TARGET_DATE) AS TARGET_DATE, t.RULE_DAY_TYPE, t.RULE_SCOPE,
-		t.RULE_MEMO, t.WEEKEND_EXCLUDED
+		t.RULE_MEMO, t.WEEKEND_EXCLUDED, t.MIN_DAILY_COUNT
 	</sql>
 
 	<select id="selectSnapshots" resultType="com.ha.writerfilm.schedule.dto.DaySnapshotDto">
@@ -274,9 +274,9 @@
 	-->
 	<insert id="insertSnapshotsIfAbsent">
 		INSERT INTO WRITING_DAY_SNAPSHOT (SNAPSHOT_ID, MEMBER_ID, NOVEL_ID, TARGET_DATE, RULE_DAY_TYPE, RULE_SCOPE,
-		                                  RULE_MEMO, WEEKEND_EXCLUDED, CREATED_AT)
+		                                  RULE_MEMO, WEEKEND_EXCLUDED, MIN_DAILY_COUNT, CREATED_AT)
 		SELECT SEQ_DAY_SNAPSHOT_ID.NEXTVAL, v.MEMBER_ID, v.NOVEL_ID, v.TARGET_DATE, v.RULE_DAY_TYPE, v.RULE_SCOPE,
-		       v.RULE_MEMO, v.WEEKEND_EXCLUDED, SYSTIMESTAMP
+		       v.RULE_MEMO, v.WEEKEND_EXCLUDED, v.MIN_DAILY_COUNT, SYSTIMESTAMP
 		  FROM (
 		<foreach collection="list" item="s" separator=" UNION ALL ">
 			SELECT CAST(#{s.memberId,jdbcType=NUMERIC} AS NUMBER(19)) AS MEMBER_ID,
@@ -285,7 +285,8 @@
 			       CAST(#{s.ruleDayType,jdbcType=VARCHAR} AS VARCHAR2(10)) AS RULE_DAY_TYPE,
 			       CAST(#{s.ruleScope,jdbcType=VARCHAR} AS VARCHAR2(10)) AS RULE_SCOPE,
 			       CAST(#{s.ruleMemo,jdbcType=VARCHAR} AS VARCHAR2(200)) AS RULE_MEMO,
-			       CAST(#{s.weekendExcluded,jdbcType=NUMERIC} AS NUMBER(1)) AS WEEKEND_EXCLUDED
+			       CAST(#{s.weekendExcluded,jdbcType=NUMERIC} AS NUMBER(1)) AS WEEKEND_EXCLUDED,
+			       CAST(#{s.minDailyCount,jdbcType=NUMERIC} AS NUMBER(10)) AS MIN_DAILY_COUNT
 			  FROM DUAL
 		</foreach>
 		       ) v
@@ -295,6 +296,16 @@
 		                      AND NVL(x.NOVEL_ID, -1) = NVL(v.NOVEL_ID, -1)
 		                      AND x.TARGET_DATE = v.TARGET_DATE)
 	</insert>
+
+	<select id="selectSnapshotMinDailyCounts" resultType="com.ha.writerfilm.schedule.dto.DaySnapshotDto">
+		SELECT <include refid="snapshotColumns"/>
+		  FROM WRITING_DAY_SNAPSHOT t
+		 WHERE t.MEMBER_ID = #{memberId}
+		   AND t.NOVEL_ID IS NULL
+		   AND t.MIN_DAILY_COUNT IS NOT NULL
+		   AND t.TARGET_DATE &gt;= #{from}
+		   AND t.TARGET_DATE &lt; #{to} + 1
+	</select>
 
 	<select id="selectEarliestWritingDate" resultType="java.time.LocalDate">
 		SELECT MIN(TRUNC(w.WRITING_DATE))

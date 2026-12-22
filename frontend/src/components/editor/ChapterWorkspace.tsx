@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, getHTMLFromFragment, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { AlertTriangle, PanelLeftOpen, Save } from 'lucide-react';
+import { AlertTriangle, History, PanelLeftOpen, Save } from 'lucide-react';
 import { chapterApi, type ChapterDetail, type ChapterSaveResult, type ChapterSummary } from '../../api/chapters';
 import { errorMessage } from '../../api/client';
+import { versionApi, versionErrorText, type VersionSummary } from '../../api/versions';
 import { num, shortDateTime } from '../../lib/format';
 import EditorToolbar from './EditorToolbar';
 import SaveStatusBadge from './SaveStatusBadge';
 import { countChars } from './textCount';
 import { useAutosave } from './useAutosave';
+import VersionPanel from './VersionPanel';
 
 export interface WorkspaceInitial {
   /** 에디터에 넣을 HTML (서버 본문 또는 복원한 임시 원고) */
@@ -87,7 +89,7 @@ export default function ChapterWorkspace({
     [onSaved],
   );
 
-  const { status, message, conflict, saveNow, overwrite, discard } = useAutosave({
+  const { status, message, conflict, saveNow, overwrite, discard, syncNow } = useAutosave({
     editor,
     chapterId: chapter.chapterId,
     baseUpdatedAt: initial.baseUpdatedAt,
@@ -96,17 +98,83 @@ export default function ChapterWorkspace({
     onSaved: handleSaved,
   });
 
-  // Ctrl+S / Cmd+S: 즉시 저장
+  // ---- 원고 버전 (설계서 5.5) ----
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [versionRefresh, setVersionRefresh] = useState(0);
+  const [versionNotice, setVersionNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const versionBusyRef = useRef(false);
+
+  const getCurrentContent = useCallback(
+    () => (editor && !editor.isDestroyed ? getHTMLFromFragment(editor.state.doc.content, editor.schema) : ''),
+    [editor],
+  );
+
+  /** 남은 변경을 먼저 저장한 뒤, 서버에 저장된 현재 원고(= 화면 원고)를 수동 버전으로 남긴다 */
+  const createManualVersion = useCallback(
+    async (memo: string | null): Promise<VersionSummary> => {
+      const sync = await syncNow();
+      if ('error' in sync) throw new Error(sync.error);
+      return versionApi.create(chapter.chapterId, { memo, baseUpdatedAt: sync.base });
+    },
+    [syncNow, chapter.chapterId],
+  );
+
+  /**
+   * 복원: 입력을 잠그고 남은 변경을 저장한 뒤 그 수정 토큰으로 복원한다. 성공하면 이 화면의 자동 저장 세션을 끝내고
+   * 서버 원고(복원된 본문과 새 토큰)로 에디터를 다시 연다. 실패하면 입력 잠금을 푼다.
+   */
+  const restoreVersion = useCallback(
+    async (version: VersionSummary) => {
+      if (!editor) throw new Error('에디터가 아직 준비되지 않았습니다.');
+      editor.setEditable(false);
+      try {
+        const sync = await syncNow();
+        if ('error' in sync) throw new Error(sync.error);
+        const result = await versionApi.restore(version.versionId, sync.base);
+        discard();
+        onSaved({ chapterId: result.chapterId, wordCount: result.wordCount, updatedAt: result.updatedAt });
+        onReloadFromServer();
+      } catch (err) {
+        if (!editor.isDestroyed) editor.setEditable(true);
+        throw err;
+      }
+    },
+    [editor, syncNow, discard, onSaved, onReloadFromServer],
+  );
+
+  /** Ctrl+Shift+S: 메모 없이 수동 버전 저장 */
+  const quickVersion = useCallback(async () => {
+    if (versionBusyRef.current) return;
+    versionBusyRef.current = true;
+    try {
+      await createManualVersion(null);
+      setVersionRefresh((k) => k + 1);
+      setVersionNotice({ kind: 'ok', text: '현재 원고를 버전으로 저장했습니다.' });
+    } catch (err) {
+      setVersionNotice({ kind: 'error', text: versionErrorText(err, '버전을 저장하지 못했습니다.') });
+    } finally {
+      versionBusyRef.current = false;
+    }
+  }, [createManualVersion]);
+
+  useEffect(() => {
+    if (!versionNotice) return;
+    const t = window.setTimeout(() => setVersionNotice(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [versionNotice]);
+
+  // Ctrl+S / Cmd+S: 즉시 저장, Ctrl+Shift+S: 수동 버전 저장
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        saveNow();
+        if (e.shiftKey) void quickVersion();
+        else saveNow();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [saveNow]);
+  }, [saveNow, quickVersion]);
 
   const reloadServer = () => {
     if (!window.confirm('이 기기에서 저장하지 못한 변경 내용을 버리고 서버 버전을 불러올까요?')) return;
@@ -150,8 +218,41 @@ export default function ChapterWorkspace({
           >
             <Save className="w-3.5 h-3.5" />
           </button>
+          <button
+            onClick={() => setVersionsOpen(true)}
+            className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1"
+            title="버전 기록 (Ctrl+Shift+S: 현재 원고 버전 저장)"
+            aria-label="버전 기록"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">버전</span>
+          </button>
         </div>
       </div>
+
+      {versionNotice && (
+        <div
+          className={`px-4 py-1.5 border-b text-[11px] shrink-0 ${
+            versionNotice.kind === 'ok'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
+              : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300'
+          }`}
+        >
+          {versionNotice.text}
+        </div>
+      )}
+
+      {versionsOpen && (
+        <VersionPanel
+          chapterId={chapter.chapterId}
+          getCurrentContent={getCurrentContent}
+          onCreateManual={createManualVersion}
+          onRestore={restoreVersion}
+          blockedReason={status === 'conflict' ? '저장 충돌을 먼저 해결해야 버전을 저장하거나 복원할 수 있습니다.' : null}
+          refreshKey={versionRefresh}
+          onClose={() => setVersionsOpen(false)}
+        />
+      )}
 
       {/* 충돌 배너 */}
       {status === 'conflict' && (
@@ -222,7 +323,7 @@ export default function ChapterWorkspace({
                 공백 제외 <strong className="text-slate-800 dark:text-slate-200">{num(counts.withoutSpaces)}자</strong>
               </span>
             </div>
-            <span className="text-[11px] text-slate-400">Ctrl+S 즉시 저장</span>
+            <span className="text-[11px] text-slate-400">Ctrl+S 즉시 저장 · Ctrl+Shift+S 버전 저장</span>
           </div>
         </div>
       </div>

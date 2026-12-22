@@ -1,5 +1,6 @@
 package com.ha.writerfilm.chapter;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -17,6 +18,7 @@ import com.ha.writerfilm.common.text.ByteLength;
 import com.ha.writerfilm.common.text.TextCounter;
 import com.ha.writerfilm.common.text.TextDiff;
 import com.ha.writerfilm.member.settings.MemberSettingsService;
+import com.ha.writerfilm.version.VersionRecorder;
 import com.ha.writerfilm.writinglog.WritingLogService;
 
 @Service
@@ -28,13 +30,16 @@ public class ChapterServiceImpl implements ChapterService {
     private final NovelAccessValidator accessValidator;
     private final WritingLogService writingLogService;
     private final MemberSettingsService settingsService;
+    private final VersionRecorder versionRecorder;
 
     public ChapterServiceImpl(ChapterMapper mapper, NovelAccessValidator accessValidator,
-            WritingLogService writingLogService, MemberSettingsService settingsService) {
+            WritingLogService writingLogService, MemberSettingsService settingsService,
+            VersionRecorder versionRecorder) {
         this.mapper = mapper;
         this.accessValidator = accessValidator;
         this.writingLogService = writingLogService;
         this.settingsService = settingsService;
+        this.versionRecorder = versionRecorder;
     }
 
     @Override
@@ -88,12 +93,25 @@ public class ChapterServiceImpl implements ChapterService {
     }
 
     /**
-     * 자동 저장. 본문 저장과 집필 로그 기록을 하나의 트랜잭션으로 처리한다(설계서 7.5).
+     * 자동 저장. 본문 저장과 집필 로그 기록, 자동 버전 생성을 하나의 트랜잭션으로 처리한다(설계서 7.5, 5.5).
      * 수정 토큰(UPDATED_AT)이 다르면 409를 반환해 덮어쓰기를 막는다(설계서 5.2, 9).
      */
     @Override
     @Transactional
     public ChapterSaveResult saveContent(Long memberId, Long chapterId, ChapterContentRequest request) {
+        ContentReplacement r = replaceContent(memberId, chapterId, request.getContent(), request.getBaseUpdatedAt());
+        if (r.changed()) {
+            // 버전 생성은 자동 저장과 분리된 정책으로 판단한다 (설계서 5.5: 일정 시간 간격, 의미 있는 변경량)
+            versionRecorder.afterAutosave(chapterId, r.oldContent(), r.oldWordCount(), r.newContent(),
+                    r.saved().wordCount(), r.diff().added() + r.diff().deleted());
+        }
+        return r.saved();
+    }
+
+    @Override
+    @Transactional
+    public ContentReplacement replaceContent(Long memberId, Long chapterId, String newContent,
+            LocalDateTime baseUpdatedAt) {
         ChapterDetailDto current = mapper.findDetailById(chapterId);
         if (current == null) {
             throw ApiException.notFound("회차를 찾을 수 없습니다.");
@@ -101,19 +119,20 @@ public class ChapterServiceImpl implements ChapterService {
         accessValidator.checkOwner(memberId, current.getNovelId());
 
         String oldContent = current.getContent() == null ? "" : current.getContent();
-        String newContent = request.getContent();
+        int oldWordCount = current.getWordCount() == null ? 0 : current.getWordCount();
 
         // 내용이 같으면 저장/로그 없이 현재 토큰을 돌려준다(토큰이 달랐다면 클라이언트가 최신 토큰으로 동기화됨).
         if (oldContent.equals(newContent)) {
-            return new ChapterSaveResult(chapterId, current.getWordCount(), current.getUpdatedAt());
+            return new ContentReplacement(current.getNovelId(), oldContent, oldWordCount, newContent, false,
+                    TextDiff.Result.NONE, new ChapterSaveResult(chapterId, current.getWordCount(), current.getUpdatedAt()));
         }
-        if (!Objects.equals(current.getUpdatedAt(), request.getBaseUpdatedAt())) {
+        if (!Objects.equals(current.getUpdatedAt(), baseUpdatedAt)) {
             throw new ChapterConflictException(chapterId, current.getUpdatedAt(), current.getWordCount());
         }
 
         boolean countSpaces = countSpaces(memberId);
         int wordCount = TextCounter.count(newContent, countSpaces);
-        int updated = mapper.updateContent(chapterId, newContent, wordCount, request.getBaseUpdatedAt());
+        int updated = mapper.updateContent(chapterId, newContent, wordCount, baseUpdatedAt);
         if (updated == 0) {
             // 조회 이후 다른 저장이 먼저 커밋된 경우
             ChapterSummaryDto latest = mapper.findSummaryById(chapterId);
@@ -130,7 +149,8 @@ public class ChapterServiceImpl implements ChapterService {
 
         // DB에 저장된 TIMESTAMP 값을 그대로 다시 읽어 반환 (다음 저장의 토큰으로 정확히 왕복되도록)
         ChapterSummaryDto saved = mapper.findSummaryById(chapterId);
-        return new ChapterSaveResult(chapterId, saved.getWordCount(), saved.getUpdatedAt());
+        return new ContentReplacement(current.getNovelId(), oldContent, oldWordCount, newContent, true, diff,
+                new ChapterSaveResult(chapterId, saved.getWordCount(), saved.getUpdatedAt()));
     }
 
     /** 회차 삭제. 집필 로그는 FK ON DELETE SET NULL로 보존되어 통계가 유지된다. 뒤 회차 번호는 1씩 당긴다. */

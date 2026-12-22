@@ -1,5 +1,6 @@
 package com.ha.writerfilm.dashboard.habit;
 
+import com.ha.writerfilm.member.settings.DailyMinimum;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.Set;
@@ -30,18 +31,24 @@ public final class StreakCalculator {
      */
     public static int currentStreak(LocalDate today, LocalDate lookbackStart, Map<LocalDate, DailyAmount> amounts,
             Set<LocalDate> restDays, int minDailyCount) {
+        return currentStreak(today, lookbackStart, amounts, restDays, DailyMinimum.constant(minDailyCount));
+    }
+
+    /** 날짜별 기준량(지난 날짜는 스냅샷 값)으로 센다 */
+    public static int currentStreak(LocalDate today, LocalDate lookbackStart, Map<LocalDate, DailyAmount> amounts,
+            Set<LocalDate> restDays, DailyMinimum minDailyCount) {
         int streak = 0;
         if (today.isBefore(lookbackStart)) {
             return 0;
         }
-        if (!restDays.contains(today) && isWritingDay(amounts.get(today), minDailyCount)) {
+        if (!restDays.contains(today) && isWritingDay(amounts.get(today), minDailyCount.on(today))) {
             streak++;
         }
         for (LocalDate d = today.minusDays(1); !d.isBefore(lookbackStart); d = d.minusDays(1)) {
             if (restDays.contains(d)) {
                 continue; // 휴식일은 집필 여부와 관계없이 건너뜀 (늘리지도 끊지도 않음)
             }
-            if (isWritingDay(amounts.get(d), minDailyCount)) {
+            if (isWritingDay(amounts.get(d), minDailyCount.on(d))) {
                 streak++;
             } else {
                 break;
@@ -57,6 +64,12 @@ public final class StreakCalculator {
      */
     public static HabitStats windowStats(LocalDate carryStart, LocalDate from, LocalDate to, LocalDate today,
             Map<LocalDate, DailyAmount> amounts, Set<LocalDate> restDays, int minDailyCount) {
+        return windowStats(carryStart, from, to, today, amounts, restDays, DailyMinimum.constant(minDailyCount));
+    }
+
+    /** 날짜별 기준량(지난 날짜는 스냅샷 값)으로 집계한다 */
+    public static HabitStats windowStats(LocalDate carryStart, LocalDate from, LocalDate to, LocalDate today,
+            Map<LocalDate, DailyAmount> amounts, Set<LocalDate> restDays, DailyMinimum minDailyCount) {
         LocalDate end = to.isAfter(today) ? today : to;
         LocalDate start = carryStart.isAfter(from) ? from : carryStart;
 
@@ -75,7 +88,7 @@ public final class StreakCalculator {
 
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
             DailyAmount amount = amounts.getOrDefault(d, DailyAmount.ZERO);
-            boolean writing = isWritingDay(amount, minDailyCount);
+            boolean writing = isWritingDay(amount, minDailyCount.on(d));
             boolean isRest = restDays.contains(d);
             boolean isToday = d.equals(today);
 

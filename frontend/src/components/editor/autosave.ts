@@ -181,6 +181,35 @@ export class AutosaveSession {
     this.flush();
   }
 
+  /**
+   * 버전 작업(수동 버전, 복원) 전에 호출한다. 남은 변경을 즉시 저장하고 저장 요청이 모두 끝날 때까지(최대 timeoutMs) 기다린 뒤,
+   * 서버 본문이 지금 에디터 내용과 같으면 그 수정 토큰을 돌려준다. 충돌·저장 실패·시간 초과면 error를 돌려준다.
+   */
+  async syncNow(timeoutMs = SETTLE_TIMEOUT_MS): Promise<{ base: string } | { error: string }> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (this.discarded || this.stopped) return { error: '이 화면의 자동 저장이 종료되었습니다. 회차를 다시 열어 주세요.' };
+      if (this.blocked) return { error: '저장 충돌을 먼저 해결해 주세요.' };
+      if (!this.inFlight && !this.dirty && this.pending === null) {
+        if (this.failure) return { error: this.failure.message };
+        return { base: this.base };
+      }
+      if (!this.inFlight) {
+        this.flush();
+        // flush 직후 같은 내용이라 보내지 않았거나 실패가 남아 있으면 위에서 판정한다
+        if (!this.inFlight) {
+          if (this.failure) return { error: this.failure.message };
+          continue;
+        }
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return { error: '저장이 끝나지 않았습니다. 잠시 후 다시 시도해 주세요.' };
+      await this.whenIdle(remaining);
+      // 방금 보낸 요청이 실패했으면 곧바로 다시 보내지 않는다 (재시도는 세션의 백오프에 맡김)
+      if (this.failure && !this.inFlight) return { error: this.failure.message };
+    }
+  }
+
   /** 충돌 해결 (b): 서버의 현재 토큰을 기준으로 내 내용을 덮어쓴다 */
   resolveOverwrite(currentUpdatedAt: string): void {
     if (this.discarded) return;

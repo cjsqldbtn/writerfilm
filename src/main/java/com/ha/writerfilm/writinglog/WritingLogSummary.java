@@ -1,5 +1,6 @@
 package com.ha.writerfilm.writinglog;
 
+import com.ha.writerfilm.member.settings.DailyMinimum;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -84,6 +85,12 @@ public final class WritingLogSummary {
      */
     public static List<WritingLogSummaryDto> aggregate(Unit unit, LocalDate from, LocalDate to,
             List<WritingLogDailyTotal> dailyTotals, int minDailyCount) {
+        return aggregate(unit, from, to, dailyTotals, DailyMinimum.constant(minDailyCount));
+    }
+
+    /** 날짜별 기준량(지난 날짜는 설정 변경 직전에 고정한 스냅샷 값, v4.3)으로 집필일을 센다 */
+    public static List<WritingLogSummaryDto> aggregate(Unit unit, LocalDate from, LocalDate to,
+            List<WritingLogDailyTotal> dailyTotals, DailyMinimum minDailyCount) {
         Map<String, long[]> acc = new LinkedHashMap<>(); // [added, deleted, writingDays]
         for (String key : periodKeys(unit, from, to)) {
             acc.put(key, new long[3]);
@@ -97,7 +104,7 @@ public final class WritingLogSummary {
             long[] a = acc.get(periodKey(unit, day.getDate()));
             a[0] += added;
             a[1] += deleted;
-            if (added > 0 && added >= minDailyCount) { // StreakCalculator.isWritingDay와 같은 기준
+            if (added > 0 && added >= minDailyCount.on(day.getDate())) { // StreakCalculator.isWritingDay와 같은 기준
                 a[2]++;
             }
         }

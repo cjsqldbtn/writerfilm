@@ -29,6 +29,8 @@ public class DaySnapshotDto {
     private String ruleMemo;
     /** 당시 주말 제외 옵션이 적용된 주말이면 1 */
     private Integer weekendExcluded;
+    /** 당시 하루 최소 집필량 설정 (전체 공통 스냅샷에만 저장, v4.3). NULL이면 현재 설정을 쓴다. */
+    private Integer minDailyCount;
 
     public DaySnapshotDto(Long memberId, Long novelId, LocalDate targetDate, DayType ruleDayType, Scope ruleScope,
             String ruleMemo, boolean weekendExcluded) {

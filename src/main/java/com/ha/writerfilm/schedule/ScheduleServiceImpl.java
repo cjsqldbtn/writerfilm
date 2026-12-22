@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ha.writerfilm.common.exception.ApiException;
 import com.ha.writerfilm.common.security.NovelAccessValidator;
+import com.ha.writerfilm.member.settings.DailyMinimum;
+import com.ha.writerfilm.member.settings.MemberSettings;
 import com.ha.writerfilm.member.settings.MemberSettingsService;
 import com.ha.writerfilm.schedule.domain.DayType;
 import com.ha.writerfilm.schedule.domain.Scope;
@@ -421,17 +423,33 @@ public class ScheduleServiceImpl implements ScheduleService {
 
         List<DayRuleDto> rules = mapper.selectAllActiveRulesOfMember(memberId);
         List<DaySnapshotDto> existing = mapper.selectAllSnapshotsOfMember(memberId, period.from(), period.to());
-        boolean excludeWeekends = memberSettingsService.get(memberId).excludeWeekends();
+        MemberSettings settings = memberSettingsService.get(memberId);
+        boolean excludeWeekends = settings.excludeWeekends();
 
         List<Long> scopes = new ArrayList<>();
         scopes.add(null); // 전체 공통
         scopes.addAll(mapper.selectActiveNovelIds(memberId));
 
         List<DaySnapshotDto> missing = SnapshotPlanner.plan(memberId, scopes, rules, existing, excludeWeekends,
-                period.from(), period.to());
+                settings.minDailyCount(), period.from(), period.to());
         for (int i = 0; i < missing.size(); i += SNAPSHOT_INSERT_CHUNK) {
             insertSnapshots(missing.subList(i, Math.min(missing.size(), i + SNAPSHOT_INSERT_CHUNK)));
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DailyMinimum dailyMinimum(Long memberId, LocalDate from, LocalDate to) {
+        int current = memberSettingsService.get(memberId).minDailyCount();
+        LocalDate yesterday = LocalDate.now(clock).minusDays(1);
+        LocalDate end = to.isAfter(yesterday) ? yesterday : to;
+        Map<LocalDate, Integer> past = new HashMap<>();
+        if (!from.isAfter(end)) {
+            for (DaySnapshotDto s : mapper.selectSnapshotMinDailyCounts(memberId, from, end)) {
+                past.put(s.getTargetDate(), s.getMinDailyCount());
+            }
+        }
+        return new DailyMinimum(current, past);
     }
 
     /**

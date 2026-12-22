@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, BookOpen, CalendarDays, LayoutGrid, LogOut, Menu, Moon, PenLine, PenTool, Sun, UserCog, X,
+  BarChart3, BookOpen, CalendarDays, ClipboardList, Globe2, LayoutGrid, LogOut, Menu, Moon, PenLine, PenTool, Sun, UserCog, Users, X,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
@@ -16,6 +16,14 @@ const NAV: { group: string | null; items: NavItem[] }[] = [
     items: [
       { to: '/novels', label: '작품 · 회차 관리', icon: BookOpen },
       { to: '/editor', label: '집필 에디터', icon: PenTool },
+      { to: '/storyboard', label: '회차별 스토리보드', icon: ClipboardList },
+    ],
+  },
+  {
+    group: '설정 관리',
+    items: [
+      { to: '/characters', label: '캐릭터 시트 & 양식', icon: Users },
+      { to: '/world', label: '세계관 시트', icon: Globe2 },
     ],
   },
   {
@@ -32,6 +40,9 @@ const TITLES: Record<string, string> = {
   '/': '대시보드',
   '/novels': '작품 · 회차 관리',
   '/editor': '집필 에디터',
+  '/storyboard': '회차별 스토리보드',
+  '/characters': '캐릭터 시트 & 양식',
+  '/world': '세계관 시트',
   '/calendar': '집필 일정 달력 & 휴식일',
   '/stats': '일별·작품별 집필 통계',
   '/account': '계정 · 집필 설정',

@@ -109,6 +109,10 @@ public interface ScheduleMapper {
     /** 스냅샷 일괄 저장. 같은 (회원, 범위, 날짜) 행이 이미 있으면 건너뛴다. 반환값 = 저장된 행 수 */
     int insertSnapshotsIfAbsent(@Param("list") List<DaySnapshotDto> snapshots);
 
+    /** 기간 내 전체 공통 스냅샷 중 하루 최소 집필량이 저장된 행 (v4.3) */
+    List<DaySnapshotDto> selectSnapshotMinDailyCounts(@Param("memberId") Long memberId,
+            @Param("from") LocalDate from, @Param("to") LocalDate to);
+
     /** 회원의 가장 이른 집필 로그 날짜 (삭제된 작품 포함). 로그가 없으면 null */
     LocalDate selectEarliestWritingDate(@Param("memberId") Long memberId);
 

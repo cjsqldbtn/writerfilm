@@ -19,6 +19,8 @@ import com.ha.writerfilm.chapter.ChapterMapper;
 import com.ha.writerfilm.chapter.dto.ChapterDetailDto;
 import com.ha.writerfilm.common.exception.ApiException;
 import com.ha.writerfilm.schedule.ScheduleService;
+import com.ha.writerfilm.version.VersionMapper;
+import com.ha.writerfilm.version.dto.VersionDetailDto;
 
 /** DB 없이 메모리 매퍼(동적 프록시)로 설정 변경 규칙을 검증한다. */
 class MemberSettingsServiceImplTest {
@@ -29,6 +31,8 @@ class MemberSettingsServiceImplTest {
     private MemberSettingsRow stored;
     /** chapterId -> [content, wordCount] */
     private final Map<Long, Object[]> chapters = new LinkedHashMap<>();
+    /** versionId -> [chapterId, content, wordCount] */
+    private final Map<Long, Object[]> versions = new LinkedHashMap<>();
     private MemberSettingsServiceImpl service;
 
     @BeforeEach
@@ -36,6 +40,8 @@ class MemberSettingsServiceImplTest {
         stored = row(100, 1, 1, 0);
         chapters.put(10L, new Object[] { "<p>a b c</p>", 5 });
         chapters.put(11L, new Object[] { "<p>abc</p>", 3 });
+        versions.put(100L, new Object[] { 10L, "<p>a b</p>", 3 });
+        versions.put(101L, new Object[] { 11L, "<p>ab</p>", 2 });
 
         MemberSettingsMapper settingsMapper = proxy(MemberSettingsMapper.class, (name, args) -> switch (name) {
             case "findByMemberId", "findByMemberIdForUpdate" -> ((Long) args[0]) == MEMBER ? copy(stored) : null;
@@ -63,6 +69,24 @@ class MemberSettingsServiceImplTest {
             }
             default -> throw new UnsupportedOperationException(name);
         });
+        VersionMapper versionMapper = proxy(VersionMapper.class, (name, args) -> switch (name) {
+            case "findIdsForRecount" -> versions.entrySet().stream()
+                    .filter(e -> e.getValue()[0].equals(args[0])).map(Map.Entry::getKey).toList();
+            case "findContentForRecount" -> {
+                Object[] v = versions.get(args[0]);
+                VersionDetailDto dto = new VersionDetailDto();
+                dto.setVersionId((Long) args[0]);
+                dto.setContent((String) v[1]);
+                dto.setWordCount((Integer) v[2]);
+                yield dto;
+            }
+            case "updateWordCountOnly" -> {
+                events.add("version:" + args[0]);
+                versions.get(args[0])[2] = args[1];
+                yield 1;
+            }
+            default -> throw new UnsupportedOperationException(name);
+        });
         ScheduleService schedule = proxy(ScheduleService.class, (name, args) -> {
             if (name.equals("freezePastSnapshots")) {
                 events.add("freeze");
@@ -72,7 +96,7 @@ class MemberSettingsServiceImplTest {
         });
         StaticListableBeanFactory factory = new StaticListableBeanFactory();
         factory.addBean("scheduleService", schedule);
-        service = new MemberSettingsServiceImpl(settingsMapper, chapterMapper,
+        service = new MemberSettingsServiceImpl(settingsMapper, chapterMapper, versionMapper,
                 factory.getBeanProvider(ScheduleService.class));
     }
 
@@ -85,9 +109,17 @@ class MemberSettingsServiceImplTest {
 
     @Test
     void plainUpdateDoesNotFreezeOrRecount() {
-        MemberSettings result = service.update(MEMBER, new MemberSettings(300, true, false, false));
-        assertEquals(new MemberSettings(300, true, false, false), result);
+        // 마감일 포함 여부만 바꾸면 스냅샷 고정·재계산 없음
+        MemberSettings result = service.update(MEMBER, new MemberSettings(100, true, false, false));
+        assertEquals(new MemberSettings(100, true, false, false), result);
         assertEquals(List.of("update"), events);
+    }
+
+    @Test
+    void minDailyCountChangeFreezesSnapshotsBeforeSaving() {
+        // v4.3: 하루 최소 집필량을 바꾸면 지난 날짜 기준을 먼저 고정한다
+        service.update(MEMBER, new MemberSettings(300, true, true, false));
+        assertEquals(List.of("freeze", "update"), events);
     }
 
     @Test
@@ -99,8 +131,10 @@ class MemberSettingsServiceImplTest {
     @Test
     void countSpacesChangeRecountsOnlyChangedChapters() {
         service.update(MEMBER, new MemberSettings(100, false, true, false));
-        assertEquals(List.of("update", "recount:10"), events);
+        assertEquals(List.of("update", "recount:10", "version:100"), events);
         assertEquals(3, chapters.get(10L)[1]);
+        assertEquals(2, versions.get(100L)[2]);
+        assertEquals(2, versions.get(101L)[2]);
         assertEquals(3, chapters.get(11L)[1]);
         assertTrue(!service.get(MEMBER).countSpaces());
     }

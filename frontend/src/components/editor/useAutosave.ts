@@ -87,5 +87,12 @@ export function useAutosave({ editor, chapterId, baseUpdatedAt, savedContent, re
     setConflict(null);
   }, []);
 
-  return { status, message, conflict, saveNow, overwrite, discard };
+  /** 버전 작업 전: 남은 변경을 저장하고 서버 본문의 수정 토큰을 받는다 (autosave.ts syncNow) */
+  const syncNow = useCallback(async (): Promise<{ base: string } | { error: string }> => {
+    const session = sessionRef.current;
+    if (!session) return { error: '에디터가 아직 준비되지 않았습니다.' };
+    return session.syncNow();
+  }, []);
+
+  return { status, message, conflict, saveNow, overwrite, discard, syncNow };
 }

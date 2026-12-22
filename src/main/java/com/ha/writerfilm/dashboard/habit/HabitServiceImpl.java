@@ -1,5 +1,6 @@
 package com.ha.writerfilm.dashboard.habit;
 
+import com.ha.writerfilm.member.settings.DailyMinimum;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -45,11 +46,10 @@ public class HabitServiceImpl implements HabitService {
         LocalDate[] period = HabitPeriod.resolve(from, to, today);
         LocalDate start = period[0];
         LocalDate end = period[1];
-        // 스트릭 집필일 기준량은 회원 설정(MIN_DAILY_COUNT)
-        int min = settingsService.get(memberId).minDailyCount();
-
         LocalDate carryStart = start.minusDays(CARRY_DAYS);
         LocalDate streakStart = today.minusDays(STREAK_LOOKBACK_DAYS);
+        // 스트릭 집필일 기준량: 현재 설정(MIN_DAILY_COUNT), 지난 날짜는 설정 변경 직전에 고정한 스냅샷 값(v4.3)
+        DailyMinimum min = scheduleService.dailyMinimum(memberId, min(carryStart, streakStart), max(end, today));
 
         Map<LocalDate, DailyAmount> amounts = new HashMap<>();
         Set<LocalDate> restDays = new HashSet<>();
@@ -70,10 +70,10 @@ public class HabitServiceImpl implements HabitService {
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
             DailyAmount a = amounts.getOrDefault(d, DailyAmount.ZERO);
             days.add(new HabitDayResponse(d, a.added(), a.deleted(), GrassLevel.of(a.added()), restDays.contains(d),
-                    StreakCalculator.isWritingDay(a, min)));
+                    StreakCalculator.isWritingDay(a, min.on(d))));
         }
 
-        return new HabitResponse(start, end, min, days, currentStreak, stats.longestStreak(), stats.totalAdded(),
+        return new HabitResponse(start, end, min.current(), days, currentStreak, stats.longestStreak(), stats.totalAdded(),
                 stats.totalDeleted(), stats.net(), stats.avgPerWritingDay(), stats.maxPerDay(), stats.writingDays(),
                 stats.restDays(), stats.writableDays(), stats.missedDays(), stats.restWritingDays(),
                 stats.restIdleDays(), stats.writingRate());
