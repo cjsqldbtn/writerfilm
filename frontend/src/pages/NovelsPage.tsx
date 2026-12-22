@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { BookOpen, Download, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { errorMessage } from '../api/client';
 import { contractsConflict, NOVEL_STATUS_LABEL, novelApi, type Novel, type NovelDeleteConflict } from '../api/novels';
 import { useNovels } from '../auth/NovelContext';
@@ -9,10 +9,13 @@ import GoalCard from '../components/novels/GoalCard';
 import NovelCard from '../components/novels/NovelCard';
 import NovelFormModal from '../components/novels/NovelFormModal';
 import { STATUS_BADGE } from '../components/novels/novelUi';
+import DragHandle from '../components/common/DragHandle';
+import ExportModal from '../components/export/ExportModal';
+import { dropIndicatorClass, orderBy, placeId, sameOrder, stepId, useDragSort } from '../lib/dnd';
 
 /** 작품 · 회차 관리 (설계서 5.2, 메뉴 2) */
 export default function NovelsPage() {
-  const { novels, selected, select, reload } = useNovels();
+  const { novels, selected, select, reload, replace } = useNovels();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -24,6 +27,7 @@ export default function NovelsPage() {
   const [pendingDelete, setPendingDelete] = useState<{ novel: Novel; conflict: NovelDeleteConflict } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -61,6 +65,32 @@ export default function NovelsPage() {
     }
     afterChange();
   };
+
+  /** v4.5: 작품 순서 변경. 낙관적으로 반영하고 실패하면 되돌린다 */
+  const [orderBusy, setOrderBusy] = useState(false);
+  const reorder = async (ids: number[]) => {
+    const prev = novels;
+    if (sameOrder(ids, prev.map((n) => n.novelId))) return;
+    replace(orderBy(prev, ids, (n) => n.novelId));
+    setActionError(null);
+    setOrderBusy(true);
+    try {
+      replace(await novelApi.reorder(ids));
+    } catch (err) {
+      replace(prev);
+      setActionError(errorMessage(err, '작품 순서를 바꾸지 못했습니다.'));
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+  const step = (novelId: number, delta: -1 | 1) => {
+    const next = stepId(novels.map((n) => n.novelId), novelId, delta);
+    if (next) reorder(next);
+  };
+  const dnd = useDragSort<number>({
+    disabled: orderBusy,
+    onDrop: (dragId, _from, t) => reorder(placeId(novels.map((n) => n.novelId), dragId, t.id, t.pos)),
+  });
 
   const remove = async (novel: Novel) => {
     const msg =
@@ -157,16 +187,40 @@ export default function NovelsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5 xl:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-            {novels.map((n) => (
-              <NovelCard
+          <div
+            className="lg:col-span-5 xl:col-span-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3"
+            {...dnd.containerProps('novels')}
+          >
+            {novels.map((n, i) => (
+              <div
                 key={n.novelId}
-                novel={n}
-                active={selected?.novelId === n.novelId}
-                onSelect={() => select(n.novelId)}
-                onEdit={() => setEditing(n)}
-                onDelete={() => remove(n)}
-              />
+                {...dnd.rowProps(n.novelId, 'novels')}
+                className={`relative transition-opacity ${dnd.isDragging(n.novelId) ? 'opacity-40' : ''} ${dropIndicatorClass(
+                  dnd.dropPos(n.novelId, 'novels'),
+                )}`}
+              >
+                <NovelCard
+                  novel={n}
+                  active={selected?.novelId === n.novelId}
+                  onSelect={() => select(n.novelId)}
+                  onEdit={() => setEditing(n)}
+                  onDelete={() => remove(n)}
+                  handle={
+                    novels.length > 1 && (
+                      <DragHandle
+                        label={`'${n.title}' 작품 순서 이동`}
+                        focusKey={`novel-${n.novelId}`}
+                        disabled={orderBusy}
+                        canPrev={i > 0}
+                        canNext={i < novels.length - 1}
+                        onPrev={() => step(n.novelId, -1)}
+                        onNext={() => step(n.novelId, 1)}
+                        dragProps={dnd.handleProps(n.novelId, 'novels')}
+                      />
+                    )
+                  }
+                />
+              </div>
             ))}
           </div>
 
@@ -181,12 +235,22 @@ export default function NovelsPage() {
                     {selected.title}
                   </h2>
                 </div>
+                <div className="flex gap-2">
+                <button
+                  onClick={() => setExporting(true)}
+                  disabled={selected.chapterCount === 0}
+                  title={selected.chapterCount === 0 ? '내보낼 회차가 없습니다.' : '원고를 TXT 파일로 내보내기'}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Download className="w-3.5 h-3.5" /> 원고 내보내기
+                </button>
                 <button
                   onClick={() => setEditing(selected)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <Pencil className="w-3.5 h-3.5" /> 작품 정보 수정
                 </button>
+                </div>
               </div>
               <div className="space-y-5">
                 <GoalCard novelId={selected.novelId} refreshKey={refreshKey} />
@@ -206,6 +270,10 @@ export default function NovelsPage() {
           onCancel={() => setPendingDelete(null)}
           onConfirm={confirmRemove}
         />
+      )}
+
+      {exporting && selected && (
+        <ExportModal novelId={selected.novelId} novelTitle={selected.title} onClose={() => setExporting(false)} />
       )}
 
       {editing !== undefined && (

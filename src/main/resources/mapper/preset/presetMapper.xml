@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.preset.PresetMapper">
+
+	<sql id="presetColumns">
+		PRESET_ID, MEMBER_ID, PLATFORM_NAME, VIEWPORT_WIDTH_PX, FONT_FAMILY, FONT_SIZE_PX, LINE_HEIGHT,
+		PARAGRAPH_GAP_PX, INDENT_PX, PADDING_X_PX, THEME_MODE, IS_DEFAULT, CREATED_AT, UPDATED_AT
+	</sql>
+
+	<select id="lockMember" resultType="long">
+		SELECT MEMBER_ID FROM MEMBER WHERE MEMBER_ID = #{memberId} FOR UPDATE
+	</select>
+
+	<select id="findByMember" resultType="com.ha.writerfilm.preset.PresetRow">
+		SELECT <include refid="presetColumns"/>
+		  FROM MOBILE_PREVIEW_PRESET
+		 WHERE MEMBER_ID = #{memberId}
+		 ORDER BY PRESET_ID
+	</select>
+
+	<select id="findOne" resultType="com.ha.writerfilm.preset.PresetRow">
+		SELECT <include refid="presetColumns"/>
+		  FROM MOBILE_PREVIEW_PRESET
+		 WHERE PRESET_ID = #{presetId}
+		   AND MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="countByMember" resultType="int">
+		SELECT COUNT(*) FROM MOBILE_PREVIEW_PRESET WHERE MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="countByName" resultType="int">
+		SELECT COUNT(*)
+		  FROM MOBILE_PREVIEW_PRESET
+		 WHERE MEMBER_ID = #{memberId}
+		   AND UPPER(TRIM(PLATFORM_NAME)) = #{nameKey}
+		<if test="excludeId != null">
+		   AND PRESET_ID &lt;&gt; #{excludeId}
+		</if>
+	</select>
+
+	<insert id="insert" parameterType="com.ha.writerfilm.preset.PresetRow">
+		<selectKey keyProperty="presetId" resultType="long" order="BEFORE">
+			SELECT SEQ_PRESET_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO MOBILE_PREVIEW_PRESET (
+		       PRESET_ID, MEMBER_ID, PLATFORM_NAME, VIEWPORT_WIDTH_PX, FONT_FAMILY, FONT_SIZE_PX, LINE_HEIGHT,
+		       PARAGRAPH_GAP_PX, INDENT_PX, PADDING_X_PX, THEME_MODE, IS_DEFAULT, CREATED_AT, UPDATED_AT)
+		VALUES (
+		       #{presetId}, #{memberId}, #{platformName}, #{viewportWidthPx}, #{fontFamily}, #{fontSizePx}, #{lineHeight},
+		       #{paragraphGapPx}, #{indentPx}, #{paddingXPx}, #{themeMode}, #{isDefault}, SYSTIMESTAMP, SYSTIMESTAMP)
+	</insert>
+
+	<update id="update" parameterType="com.ha.writerfilm.preset.PresetRow">
+		UPDATE MOBILE_PREVIEW_PRESET
+		   SET PLATFORM_NAME = #{platformName},
+		       VIEWPORT_WIDTH_PX = #{viewportWidthPx},
+		       FONT_FAMILY = #{fontFamily},
+		       FONT_SIZE_PX = #{fontSizePx},
+		       LINE_HEIGHT = #{lineHeight},
+		       PARAGRAPH_GAP_PX = #{paragraphGapPx},
+		       INDENT_PX = #{indentPx},
+		       PADDING_X_PX = #{paddingXPx},
+		       THEME_MODE = #{themeMode},
+		       UPDATED_AT = SYSTIMESTAMP
+		 WHERE PRESET_ID = #{presetId}
+		   AND MEMBER_ID = #{memberId}
+	</update>
+
+	<delete id="delete">
+		DELETE FROM MOBILE_PREVIEW_PRESET WHERE PRESET_ID = #{presetId} AND MEMBER_ID = #{memberId}
+	</delete>
+
+	<!-- 기본 여부만 바꾸므로 UPDATED_AT(설정 수정일시)은 그대로 둔다. 값이 바뀌는 행만 갱신한다 -->
+	<update id="updateDefault">
+		UPDATE MOBILE_PREVIEW_PRESET
+		   SET IS_DEFAULT = CASE WHEN PRESET_ID = #{presetId} THEN 'Y' ELSE 'N' END
+		 WHERE MEMBER_ID = #{memberId}
+		   AND IS_DEFAULT &lt;&gt; CASE WHEN PRESET_ID = #{presetId} THEN 'Y' ELSE 'N' END
+	</update>
+
+	<select id="findFirstId" resultType="long">
+		SELECT MIN(PRESET_ID) FROM MOBILE_PREVIEW_PRESET WHERE MEMBER_ID = #{memberId}
+	</select>
+</mapper>

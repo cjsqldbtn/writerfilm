@@ -17,4 +17,6 @@ public class CharacterSummaryDto {
     private Integer age;
     private BigDecimal height;
     private BigDecimal weight;
+    /** 캐릭터 목록 표시 순서 (v4.5) */
+    private Integer displayOrder;
 }

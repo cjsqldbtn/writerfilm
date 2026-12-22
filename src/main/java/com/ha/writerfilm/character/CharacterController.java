@@ -18,6 +18,7 @@ import com.ha.writerfilm.character.dto.ApplyTemplateResult;
 import com.ha.writerfilm.character.dto.CharacterDetailDto;
 import com.ha.writerfilm.character.dto.CharacterFieldDto;
 import com.ha.writerfilm.character.dto.CharacterFieldRequest;
+import com.ha.writerfilm.character.dto.CharacterOrderRequest;
 import com.ha.writerfilm.character.dto.CharacterSaveRequest;
 import com.ha.writerfilm.character.dto.CharacterSummaryDto;
 import com.ha.writerfilm.character.dto.FieldOrderRequest;
@@ -38,6 +39,13 @@ public class CharacterController {
     @GetMapping("/novels/{novelId}/characters")
     public List<CharacterSummaryDto> list(@PathVariable("novelId") Long novelId) {
         return service.getCharacters(SecurityUtil.currentMemberId(), novelId);
+    }
+
+    /** v4.5: 캐릭터 목록 순서 변경 (드래그 앤 드롭) */
+    @PutMapping("/novels/{novelId}/characters/order")
+    public List<CharacterSummaryDto> reorder(@PathVariable("novelId") Long novelId,
+            @RequestBody CharacterOrderRequest request) {
+        return service.reorderCharacters(SecurityUtil.currentMemberId(), novelId, request.getCharacterIds());
     }
 
     @PostMapping("/novels/{novelId}/characters")

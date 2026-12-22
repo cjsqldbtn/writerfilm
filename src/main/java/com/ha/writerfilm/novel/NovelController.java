@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ha.writerfilm.common.security.SecurityUtil;
 import com.ha.writerfilm.novel.dto.NovelDeleteConflictResponse;
 import com.ha.writerfilm.novel.dto.NovelDto;
+import com.ha.writerfilm.novel.dto.NovelOrderRequest;
 import com.ha.writerfilm.novel.dto.NovelRequest;
 
 import jakarta.validation.Valid;
@@ -41,6 +42,12 @@ public class NovelController {
     public ResponseEntity<NovelDto> create(@Valid @RequestBody NovelRequest request) {
         NovelDto created = novelService.createNovel(SecurityUtil.currentMemberId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    /** v4.5: 작품 목록 순서 변경 (드래그 앤 드롭) */
+    @PutMapping("/order")
+    public List<NovelDto> reorder(@RequestBody NovelOrderRequest request) {
+        return novelService.reorderNovels(SecurityUtil.currentMemberId(), request.getNovelIds());
     }
 
     @GetMapping("/{novelId}")

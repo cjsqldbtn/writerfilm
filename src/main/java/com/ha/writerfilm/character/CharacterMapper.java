@@ -26,6 +26,10 @@ public interface CharacterMapper {
 
     int updateCharacter(CharacterSummaryDto row);
 
+    /** v4.5: 캐릭터 목록 순서 */
+    int updateCharacterOrder(@Param("novelId") Long novelId, @Param("characterId") Long characterId,
+            @Param("displayOrder") int displayOrder);
+
     int deleteCharacter(@Param("characterId") Long characterId);
 
     // ---- 속성 값 ----

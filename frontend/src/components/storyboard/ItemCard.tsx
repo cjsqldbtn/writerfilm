@@ -37,7 +37,7 @@ export default function ItemCard({
     : 'bg-slate-50/70 dark:bg-slate-850 border-slate-200/80 dark:border-slate-800';
 
   return (
-    <div {...rowProps} className={`group relative p-3.5 rounded-xl border transition-all ${card} ${dndClass}`}>
+    <div {...rowProps} id={`sb-item-${item.itemId}`} className={`group relative p-3.5 rounded-xl border transition-all ${card} ${dndClass}`}>
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           {dragHandle}

@@ -28,3 +28,25 @@ body {
 .tiptap ul { list-style: disc; padding-left: 1.5em; }
 .tiptap ol { list-style: decimal; padding-left: 1.5em; }
 .tiptap hr { border-color: #e2e8f0; margin: 1.5em 0; }
+
+/* 집중 모드 (설계서 5.12): 커서가 있는 문단만 선명하게, 나머지는 흐리게 */
+.tiptap.focus-mode > * { opacity: 0.28; filter: blur(1.2px); transition: opacity 0.2s ease, filter 0.2s ease; }
+.tiptap.focus-mode > .focus-active { opacity: 1; filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tiptap.focus-mode > * { transition: none; }
+}
+
+/* 모바일 미리보기 (설계서 5.13): 값은 MobilePreviewPanel이 CSS 변수로 넣는다 */
+.mobile-preview { word-break: keep-all; overflow-wrap: anywhere; }
+.mobile-preview p { margin: 0 0 var(--mp-gap, 16px); text-indent: var(--mp-indent, 0); }
+.mobile-preview p:empty::before { content: '\00a0'; }
+.mobile-preview h1, .mobile-preview h2, .mobile-preview h3 { font-weight: 700; margin: 1.2em 0 0.6em; text-indent: 0; }
+.mobile-preview h1 { font-size: 1.35em; }
+.mobile-preview h2 { font-size: 1.2em; }
+.mobile-preview h3 { font-size: 1.08em; }
+.mobile-preview blockquote { border-left: 3px solid currentColor; opacity: 0.8; padding-left: 0.8em; margin: 0 0 var(--mp-gap, 16px); }
+.mobile-preview ul { list-style: disc; padding-left: 1.4em; margin: 0 0 var(--mp-gap, 16px); }
+.mobile-preview ol { list-style: decimal; padding-left: 1.4em; margin: 0 0 var(--mp-gap, 16px); }
+.mobile-preview li p { text-indent: 0; margin-bottom: 0.3em; }
+.mobile-preview hr { border: 0; border-top: 1px solid currentColor; opacity: 0.25; margin: 1.5em 0; }
+.mobile-preview a { pointer-events: none; text-decoration: underline; }

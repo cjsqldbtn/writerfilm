@@ -11,6 +11,8 @@ interface NovelState {
   select: (novelId: number | null) => void;
   /** 작품 생성·수정·삭제·원고 저장 뒤 호출해 목록(진행률 등)을 갱신한다 */
   reload: () => Promise<void>;
+  /** 순서 변경 등으로 받은 목록을 바로 반영한다 (낙관적 반영·되돌리기용) */
+  replace: (novels: Novel[]) => void;
   /** 첫 목록 조회가 끝났는지 (성공 또는 실패). false인 동안 빈 목록은 '작품 없음'이 아니다 */
   loaded: boolean;
   /** 마지막 목록 조회 실패 메시지 (성공하면 null) */
@@ -54,7 +56,7 @@ export function NovelProvider({ children }: { children: ReactNode }) {
   // 선택한 작품이 없거나 삭제되었으면 첫 작품을 선택
   const selected = novels.find((n) => n.novelId === selectedId) ?? novels[0] ?? null;
 
-  return <NovelContext.Provider value={{ novels, selected, select, reload, loaded, error }}>{children}</NovelContext.Provider>;
+  return <NovelContext.Provider value={{ novels, selected, select, reload, replace: setNovels, loaded, error }}>{children}</NovelContext.Provider>;
 }
 
 export function useNovels() {

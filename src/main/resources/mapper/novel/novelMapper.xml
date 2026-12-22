@@ -5,7 +5,7 @@
 <mapper namespace="com.ha.writerfilm.novel.NovelMapper">
 
 	<sql id="novelColumns">
-		n.NOVEL_ID, n.TITLE, n.TARGET_WORD_COUNT, n.DEADLINE, n.STATUS,
+		n.NOVEL_ID, n.TITLE, n.TARGET_WORD_COUNT, n.DEADLINE, n.STATUS, n.DISPLAY_ORDER,
 		NVL(c.CURRENT_WORD_COUNT, 0) AS CURRENT_WORD_COUNT,
 		NVL(c.CHAPTER_COUNT, 0) AS CHAPTER_COUNT
 	</sql>
@@ -20,7 +20,7 @@
 		    ON c.NOVEL_ID = n.NOVEL_ID
 		 WHERE n.MEMBER_ID = #{memberId}
 		   AND n.IS_DELETED = 0
-		 ORDER BY n.NOVEL_ID DESC
+		 ORDER BY n.DISPLAY_ORDER, n.NOVEL_ID DESC
 	</select>
 
 	<select id="findById" resultType="com.ha.writerfilm.novel.dto.NovelDto">
@@ -39,8 +39,9 @@
 		<selectKey keyProperty="novelId" resultType="long" order="BEFORE">
 			SELECT SEQ_NOVEL_ID.NEXTVAL FROM DUAL
 		</selectKey>
-		INSERT INTO NOVEL (NOVEL_ID, MEMBER_ID, TITLE, TARGET_WORD_COUNT, DEADLINE, STATUS)
-		VALUES (#{novelId}, #{memberId}, #{title}, #{targetWordCount}, #{deadline}, #{status})
+		INSERT INTO NOVEL (NOVEL_ID, MEMBER_ID, TITLE, TARGET_WORD_COUNT, DEADLINE, STATUS, DISPLAY_ORDER)
+		VALUES (#{novelId}, #{memberId}, #{title}, #{targetWordCount}, #{deadline}, #{status},
+		        (SELECT NVL(MIN(DISPLAY_ORDER), 1) - 1 FROM NOVEL WHERE MEMBER_ID = #{memberId} AND IS_DELETED = 0))
 	</insert>
 
 	<update id="update">
@@ -50,6 +51,23 @@
 		       DEADLINE = #{deadline}
 		       <if test="status != null">, STATUS = #{status}</if>
 		 WHERE NOVEL_ID = #{novelId}
+		   AND IS_DELETED = 0
+	</update>
+
+	<!-- v4.5: 새 작품은 목록 맨 위(최솟값 - 1). 순서 변경 시 1부터 다시 매긴다 -->
+	<select id="lockMember" resultType="long">
+		SELECT MEMBER_ID FROM MEMBER WHERE MEMBER_ID = #{memberId} FOR UPDATE
+	</select>
+
+	<select id="findIdsByMemberId" resultType="long">
+		SELECT NOVEL_ID FROM NOVEL WHERE MEMBER_ID = #{memberId} AND IS_DELETED = 0
+	</select>
+
+	<update id="updateDisplayOrder">
+		UPDATE NOVEL
+		   SET DISPLAY_ORDER = #{displayOrder}
+		 WHERE NOVEL_ID = #{novelId}
+		   AND MEMBER_ID = #{memberId}
 		   AND IS_DELETED = 0
 	</update>
 

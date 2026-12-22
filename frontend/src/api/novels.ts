@@ -17,6 +17,8 @@ export interface Novel {
   targetWordCount: number;
   deadline: string | null;
   status: NovelStatus;
+  /** 작품 목록 표시 순서 (v4.5) */
+  displayOrder: number;
   currentWordCount: number;
   chapterCount: number;
   progressRate: number | null;
@@ -77,6 +79,8 @@ export const novelApi = {
    * 작품 삭제(소프트 삭제, 집필 기록은 통계에 보존). 출판 계약이 있으면 confirm 없이는 409(CONTRACTS_EXIST)이므로
    * 사용자 확인 후 confirm=true로 다시 호출한다.
    */
+  /** v4.5: 작품 목록 순서 변경 (회원의 전체 작품 ID를 원하는 순서로) */
+  reorder: (novelIds: number[]) => api.put<Novel[]>('/novels/order', { novelIds }).then((r) => r.data),
   remove: (novelId: number, confirm = false) =>
     api.delete<void>(`/novels/${novelId}`, { params: confirm ? { confirm: true } : {} }),
 };

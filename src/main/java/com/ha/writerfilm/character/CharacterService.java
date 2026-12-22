@@ -13,6 +13,9 @@ import com.ha.writerfilm.character.dto.CharacterSummaryDto;
 public interface CharacterService {
     List<CharacterSummaryDto> getCharacters(Long memberId, Long novelId);
 
+    /** v4.5: 캐릭터 목록 순서 변경. characterIds는 작품의 캐릭터 전체를 원하는 순서로 */
+    List<CharacterSummaryDto> reorderCharacters(Long memberId, Long novelId, List<Long> characterIds);
+
     CharacterDetailDto getCharacter(Long memberId, Long characterId);
 
     CharacterDetailDto createCharacter(Long memberId, Long novelId, CharacterSaveRequest request);

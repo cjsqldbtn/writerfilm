@@ -16,6 +16,8 @@ public class NovelDto {
     private Long targetWordCount;
     private LocalDate deadline;
     private String status;
+    /** 작품 목록 표시 순서 (v4.5) */
+    private Integer displayOrder;
     /** 현재 누적 글자 수 = SUM(CHAPTER.WORD_COUNT) */
     private Long currentWordCount;
     private Integer chapterCount;

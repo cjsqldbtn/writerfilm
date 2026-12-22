@@ -130,6 +130,9 @@ export interface TemplateSaveBody {
 
 export const characterApi = {
   list: (novelId: number) => api.get<CharacterSummary[]>(`/novels/${novelId}/characters`).then((r) => r.data),
+  /** v4.5: 캐릭터 목록 순서 변경 (작품의 전체 캐릭터 ID를 원하는 순서로) */
+  reorderCharacters: (novelId: number, characterIds: number[]) =>
+    api.put<CharacterSummary[]>(`/novels/${novelId}/characters/order`, { characterIds }).then((r) => r.data),
   get: (characterId: number) => api.get<CharacterDetail>(`/characters/${characterId}`).then((r) => r.data),
   create: (novelId: number, body: CharacterSaveBody) =>
     api.post<CharacterDetail>(`/novels/${novelId}/characters`, body).then((r) => r.data),

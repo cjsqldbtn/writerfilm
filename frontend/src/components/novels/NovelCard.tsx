@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CalendarClock, FileText, Pencil, Trash2 } from 'lucide-react';
 import { NOVEL_STATUS_LABEL, type Novel } from '../../api/novels';
 import { dday, num } from '../../lib/format';
@@ -9,9 +10,11 @@ interface Props {
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** 순서 이동 손잡이 (v4.5). 카드 선택 클릭과 겹치지 않게 감싸서 표시한다 */
+  handle?: ReactNode;
 }
 
-export default function NovelCard({ novel, active, onSelect, onEdit, onDelete }: Props) {
+export default function NovelCard({ novel, active, onSelect, onEdit, onDelete, handle }: Props) {
   const rate = novel.progressRate;
   const left = novel.deadline ? daysUntil(novel.deadline) : null;
   const overdue = left != null && left < 0 && novel.status !== 'COMPLETED';
@@ -34,7 +37,13 @@ export default function NovelCard({ novel, active, onSelect, onEdit, onDelete }:
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        {handle && (
+          // 손잡이 클릭·키 입력이 카드 선택으로 번지지 않도록 막는다
+          <div className="-ml-1.5 shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            {handle}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
           <span className={`inline-block text-[10px] font-bold px-1.5 py-0.5 rounded ${STATUS_BADGE[novel.status]}`}>
             {NOVEL_STATUS_LABEL[novel.status] ?? novel.status}
           </span>

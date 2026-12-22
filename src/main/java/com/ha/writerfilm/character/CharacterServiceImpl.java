@@ -21,6 +21,7 @@ import com.ha.writerfilm.character.dto.CharacterSummaryDto;
 import com.ha.writerfilm.character.dto.CharacterValueDto;
 import com.ha.writerfilm.character.dto.TemplateSummaryDto;
 import com.ha.writerfilm.common.exception.ApiException;
+import com.ha.writerfilm.common.order.OrderListValidator;
 import com.ha.writerfilm.common.security.NovelAccessValidator;
 
 @Service
@@ -55,6 +56,19 @@ public class CharacterServiceImpl implements CharacterService {
     @Transactional(readOnly = true)
     public List<CharacterSummaryDto> getCharacters(Long memberId, Long novelId) {
         accessValidator.checkOwner(memberId, novelId);
+        return mapper.findCharacters(novelId);
+    }
+
+    @Override
+    @Transactional
+    public List<CharacterSummaryDto> reorderCharacters(Long memberId, Long novelId, List<Long> characterIds) {
+        accessValidator.checkOwner(memberId, novelId);
+        lockNovel(novelId);
+        List<Long> existing = mapper.findCharacters(novelId).stream().map(CharacterSummaryDto::getCharacterId).toList();
+        OrderListValidator.validate(characterIds, existing, "characterIds", "해당 작품의 전체 캐릭터 목록");
+        for (int i = 0; i < characterIds.size(); i++) {
+            mapper.updateCharacterOrder(novelId, characterIds.get(i), i + 1);
+        }
         return mapper.findCharacters(novelId);
     }
 

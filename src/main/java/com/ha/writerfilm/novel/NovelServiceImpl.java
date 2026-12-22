@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ha.writerfilm.common.exception.ApiException;
+import com.ha.writerfilm.common.order.OrderListValidator;
 import com.ha.writerfilm.common.security.NovelAccessValidator;
 import com.ha.writerfilm.common.text.ByteLength;
 import com.ha.writerfilm.novel.dto.NovelContractDto;
@@ -71,6 +72,17 @@ public class NovelServiceImpl implements NovelService {
         String status = request.getStatus() == null ? null : NovelStatus.parse(request.getStatus()).name();
         mapper.update(novelId, title, request.getTargetWordCount(), request.getDeadline(), status);
         return load(novelId);
+    }
+
+    @Override
+    @Transactional
+    public List<NovelDto> reorderNovels(Long memberId, List<Long> novelIds) {
+        mapper.lockMember(memberId);
+        OrderListValidator.validate(novelIds, mapper.findIdsByMemberId(memberId), "novelIds", "전체 작품 목록");
+        for (int i = 0; i < novelIds.size(); i++) {
+            mapper.updateDisplayOrder(memberId, novelIds.get(i), i + 1);
+        }
+        return getNovels(memberId);
     }
 
     @Override

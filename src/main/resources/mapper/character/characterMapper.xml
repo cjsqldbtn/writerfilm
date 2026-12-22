@@ -39,14 +39,14 @@
 
 	<!-- ===== 캐릭터 ===== -->
 	<select id="findCharacters" resultType="com.ha.writerfilm.character.dto.CharacterSummaryDto">
-		SELECT CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT
+		SELECT CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT, DISPLAY_ORDER
 		  FROM CHARACTER
 		 WHERE NOVEL_ID = #{novelId}
-		 ORDER BY CHARACTER_ID
+		 ORDER BY DISPLAY_ORDER, CHARACTER_ID
 	</select>
 
 	<select id="findCharacter" resultType="com.ha.writerfilm.character.dto.CharacterSummaryDto">
-		SELECT CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT
+		SELECT CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT, DISPLAY_ORDER
 		  FROM CHARACTER
 		 WHERE CHARACTER_ID = #{characterId}
 	</select>
@@ -59,9 +59,18 @@
 		<selectKey keyProperty="characterId" resultType="long" order="BEFORE">
 			SELECT SEQ_CHARACTER_ID.NEXTVAL FROM DUAL
 		</selectKey>
-		INSERT INTO CHARACTER (CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT)
-		VALUES (#{characterId}, #{novelId}, #{name}, #{age}, #{height}, #{weight})
+		INSERT INTO CHARACTER (CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT, DISPLAY_ORDER)
+		VALUES (#{characterId}, #{novelId}, #{name}, #{age}, #{height}, #{weight},
+		        (SELECT NVL(MAX(DISPLAY_ORDER), 0) + 1 FROM CHARACTER WHERE NOVEL_ID = #{novelId}))
 	</insert>
+
+	<!-- v4.5: 캐릭터 목록 순서 변경 -->
+	<update id="updateCharacterOrder">
+		UPDATE CHARACTER
+		   SET DISPLAY_ORDER = #{displayOrder}
+		 WHERE CHARACTER_ID = #{characterId}
+		   AND NOVEL_ID = #{novelId}
+	</update>
 
 	<update id="updateCharacter" parameterType="com.ha.writerfilm.character.dto.CharacterSummaryDto">
 		UPDATE CHARACTER

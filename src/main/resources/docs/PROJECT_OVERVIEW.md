@@ -1,6 +1,6 @@
 # PROJECT_OVERVIEW — 웹소설 통합 집필 관리 시스템 (writerfilm)
 
-> 최종 갱신: 2026-12-21 · 기준 문서: 설계서 v4.3, `테이블 sql.txt`, `DB변경_v4.2.sql`, `DB변경_v4.3.sql`
+> 최종 갱신: 2026-12-22 · 기준 문서: 설계서 v4.5, `테이블 sql.txt`, `DB변경_v4.2.sql` ~ `DB변경_v4.5.sql`
 
 개인 웹소설 작가 한 명이 여러 기기에서 작품 기획, 집필, 일정, 통계를 관리하는 웹 프로그램입니다(설계서 1장).
 현재 저장소에는 **1단계 MVP**(백엔드 API + React 화면)와 v4.2 보완(사용자 설정, 작품 소프트 삭제, 과거 일정 스냅샷, 주말 제외, 기간 휴식 일괄 삭제, 월·연 집계)이 구현되어 있습니다.
@@ -36,13 +36,14 @@ writerfilm/
     │   ├── common/                   공통 기반
     │   │   ├── config/               TimeConfig: 앱 시간대 Clock 빈 (Asia/Seoul)
     │   │   ├── exception/            ApiException, GlobalExceptionHandler, ErrorResponse
+    │   │   ├── order/                OrderListValidator: 순서 변경 요청 검증(전체 목록과 정확히 일치)
     │   │   ├── security/             SecurityUtil(현재 회원 ID), NovelAccessValidator(작품 소유권 검증)
     │   │   ├── text/                 TextCounter(글자 수), TextDiff(추가/삭제 글자 수), ByteLength
     │   │   └── typehandler/          LocalDate/LocalDateTime 변환 핸들러 (ojdbc6 대응)
     │   ├── security/                 SecurityConfig, JwtService, JwtAuthenticationFilter, MemberDetails(Service)
     │   ├── member/                   최초 계정 설정, 로그인, 내 정보 (AuthController, MemberController)
     │   │   └── settings/             사용자 설정(MEMBER 컬럼): 최소 글자 수, 공백 포함, 마감일 포함, 주말 제외
-    │   ├── novel/                    작품 CRUD, 상태 enum, 진행률 계산
+    │   ├── novel/                    작품 CRUD, 상태 enum, 진행률 계산, 목록 순서
     │   ├── chapter/                  회차 CRUD, 순서 변경, 자동 저장(충돌 감지)
     │   ├── writinglog/               집필 로그 기록(MERGE), 조회, 월·연 집계(WritingLogSummary)
     │   ├── schedule/                 정기 휴식 규칙, 예외일, 기간 휴식, 날짜 메모, 캘린더
@@ -52,6 +53,8 @@ writerfilm/
     │   ├── storyboard/               회차별 스토리보드: 섹션·항목·확인 필요·원고 회차 연결·항목 관계
     │   ├── character/                캐릭터, 작품별 추가 항목(유형별 값 검증), 캐릭터 시트 양식
     │   ├── world/                    세계관 설정, 카테고리·키워드 검색, 설정 간 관계
+    │   ├── preset/                   모바일 미리보기 플랫폼 프리셋 (PresetRules 검증, 기본 프리셋 자동 생성)
+    │   ├── export/                   원고 내보내기: HtmlToTextConverter, TXT 작성기(ManuscriptWriter), ZIP 묶기
     │   ├── goal/                     D-Day, 일일 목표 (GoalCalculator)
     │   └── dashboard/                대시보드 집계
     │       └── habit/                집필 잔디, 스트릭 (StreakCalculator, HabitRestDays)
@@ -72,9 +75,9 @@ frontend/
 └── src/
     ├── main.tsx, App.tsx          라우팅 (로그인 전: /login, 로그인 후: 아래 화면). 에디터와 2단계 화면은 지연 로딩
     ├── api/                       client.ts(axios, JWT, 401 처리) + 모듈별 API·타입
-    │                              (auth, novels, chapters, versions, goal, schedule, stats, dashboard, settings, storyboard, characters, world)
+    │                              (auth, novels, chapters, versions, goal, schedule, stats, dashboard, settings, storyboard, characters, world, presets, export)
     ├── auth/                      AuthContext(로그인 상태), NovelContext(사이드바 '현재 선택 작품')
-    ├── layout/AppLayout.tsx       사이드바, 헤더, 다크 모드
+    ├── layout/AppLayout.tsx       사이드바(넓은 화면에서 접기, 상태 기억), 헤더, 다크 모드
     ├── pages/                     화면 단위
     │   ├── LoginPage              최초 계정 설정 / 로그인
     │   ├── DashboardPage          대시보드 (읽기 전용 캘린더 포함)
@@ -87,7 +90,11 @@ frontend/
     │   ├── StatsPage              일별·작품별 집필 통계, 잔디
     │   └── AccountPage            계정 정보, 집필 목표 및 스트릭 기준(사용자 설정)
     ├── components/<화면>/         화면별 컴포넌트
-    │   └── editor/autosave.ts     자동 저장 세션 (디바운스, 동시 요청 1건, 충돌, 오프라인 임시 저장)
+    │   ├── editor/autosave.ts     자동 저장 세션 (디바운스, 동시 요청 1건, 충돌, 오프라인 임시 저장)
+    │   ├── editor/focusMode.ts    집중 모드 TipTap 확장 (커서 문단 강조, 나머지 흐림)
+    │   ├── editor/StoryboardLinksPanel.tsx  에디터 옆 '연결된 스토리보드 항목'
+    │   ├── preview/               모바일 미리보기 패널, 프리셋 편집·관리 카드
+    │   └── export/ExportModal.tsx 원고 내보내기 창 (회차 선택, 파일 분리, 파일명 규칙)
     ├── components/common/DragHandle.tsx  드래그 손잡이 (클릭 시 위/아래 이동 메뉴, Alt+화살표)
     ├── lib/dnd.ts                 드래그 앤 드롭 정렬 훅 useDragSort (새 의존성 없이 HTML5 DnD)
     └── lib/format.ts              숫자, 날짜, D-Day 표기
@@ -113,7 +120,7 @@ frontend/
 | | `POST /api/auth/login` | 로그인. `Authorization` 헤더로 JWT 발급 |
 | 회원 | `GET/PUT /api/members/me`, `PUT /api/members/me/password` | 내 정보, 필명 변경, 비밀번호 변경 |
 | | `GET/PUT /api/members/me/settings` | 사용자 설정 (`minDailyCount`, `countSpaces`, `includeDeadlineDay`, `excludeWeekends`) |
-| 작품 | `GET/POST /api/novels`, `GET/PUT/DELETE /api/novels/{novelId}` | 작품 CRUD (진행률 포함). 삭제는 소프트 삭제이며, 계약이 있으면 409 `CONTRACTS_EXIST` + 계약 목록 → `?confirm=true`로 다시 요청 |
+| 작품 | `GET/POST /api/novels`, `PUT /api/novels/order`, `GET/PUT/DELETE /api/novels/{novelId}` | 작품 CRUD (진행률 포함), 목록 순서(v4.5). 삭제는 소프트 삭제이며, 계약이 있으면 409 `CONTRACTS_EXIST` + 계약 목록 → `?confirm=true`로 다시 요청 |
 | 회차 | `GET/POST /api/novels/{novelId}/chapters` | 회차 목록과 생성 |
 | | `PUT /api/novels/{novelId}/chapters/order` | 회차 순서 변경 |
 | | `GET/PUT/DELETE /api/chapters/{chapterId}` | 회차 상세, 제목 수정, 삭제 |
@@ -132,11 +139,13 @@ frontend/
 | | `POST /api/storyboard/chapters/{id}/items`, `PUT .../items/order`, `GET/PUT/DELETE /api/storyboard/items/{id}`, `PUT .../needs-check`, `PUT .../move` | 항목 CRUD, 순서, 확인 필요, 섹션 이동 |
 | | `POST/PUT/DELETE /api/storyboard/items/{id}/chapters[/{chapterId}]`, `GET /api/chapters/{chapterId}/storyboard-items` | 원고 회차 연결 |
 | | `GET/POST /api/novels/{novelId}/storyboard/relations`, `DELETE /api/storyboard/relations/{id}` | 항목 관계 (CLUE/PAYOFF/RESOLUTION) |
-| 캐릭터 | `GET/POST /api/novels/{novelId}/characters`, `GET/PUT/DELETE /api/characters/{id}` | 캐릭터와 추가 항목 값 |
+| 캐릭터 | `GET/POST /api/novels/{novelId}/characters`, `PUT .../characters/order`, `GET/PUT/DELETE /api/characters/{id}` | 캐릭터와 추가 항목 값, 목록 순서 |
 | | `GET/POST /api/novels/{novelId}/character-fields`, `PUT .../order`, `POST .../apply-template`, `PUT/DELETE /api/character-fields/{id}` | 작품별 추가 항목. 값이 있는 항목의 유형 변경은 409 → `confirm` |
 | | `GET/POST /api/character-templates`, `GET/PUT/DELETE /api/character-templates/{id}`, `POST .../copy`, `POST /api/novels/{novelId}/character-templates` | 양식 라이브러리, 복사, 작품 구성을 양식으로 저장 |
 | 세계관 | `GET/POST /api/novels/{novelId}/world-settings?category&keyword`, `GET /api/novels/{novelId}/world-categories` | 목록·검색, 사용 중 카테고리 |
 | | `GET/PUT/DELETE /api/world-settings/{id}`, `POST /api/world-settings/{id}/relations`, `DELETE /api/world-relations/{id}` | 상세, 관계 |
+| 미리보기 프리셋 | `GET/POST /api/preview-presets`, `PUT/DELETE /api/preview-presets/{id}`, `PUT .../{id}/default` | 회원별 플랫폼 프리셋. 없으면 첫 조회 때 기본 5개 생성 |
+| 내보내기 | `POST /api/novels/{novelId}/export` | TXT 단일 파일 또는 회차별 ZIP (format, chapterIds, splitFiles, includeTitles, fileNamePattern, bom) |
 | 목표 | `GET /api/novels/{novelId}/goal` | D-Day, 남은 집필 가능일, 일일 목표, 상태 |
 | 습관 | `GET /api/habit?from&to` | 잔디, 현재/최장 스트릭, 통계 |
 | 대시보드 | `GET /api/dashboard` | 요약, 작품 진행률, 마감 임박(지연 작품 우선 `important`, `todayRestDay`), 오늘 목표, 습관, 읽기 전용 캘린더, 최근 작업 |
@@ -160,13 +169,13 @@ npm run typecheck                     # tsc 타입 검사
 npm run build                         # dist/ 생성
 ```
 
-DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql` → `v4.3` → `v4.4` 순서로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
+DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql` → `v4.3` → `v4.4` → `v4.5` 순서로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
 
 ## 6. 관련 문서
 
-- `웹소설_통합_집필_관리_시스템_설계서_v4.4.md`: 기능 요구사항 (13장에 버전별 변경 요약)
+- `웹소설_통합_집필_관리_시스템_설계서_v4.5.md`: 기능 요구사항 (13장에 버전별 변경 요약)
 - `테이블 sql.txt`: Oracle 전체 DDL (스키마 기준, 한글 ERD 정의서는 v4.2부터 관리하지 않음)
-- `DB변경_v4.2.sql`, `DB변경_v4.3.sql`, `DB변경_v4.4.sql`: v4.1 DB → v4.2 → v4.3 → v4.4 변경 SQL (순서대로 실행)
+- `DB변경_v4.2.sql` ~ `DB변경_v4.5.sql`: v4.1 DB → v4.2 → v4.3 → v4.4 → v4.5 변경 SQL (순서대로 실행)
 - `작업규칙.md`: DB 변경, 의존성 추가, 범위 외 기능은 보고하고 승인을 받음
 - `DEVELOPMENT_LOG.md`: 진행 이력과 결정 사항 · `TODO.md`: 남은 작업
 - `v3.html`: UI 목업 (NovelStudio Pro v3)

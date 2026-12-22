@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, getHTMLFromFragment, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { AlertTriangle, History, PanelLeftOpen, Save } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Download, Focus, History, PanelLeftOpen, Save, Smartphone } from 'lucide-react';
 import { chapterApi, type ChapterDetail, type ChapterSaveResult, type ChapterSummary } from '../../api/chapters';
 import { errorMessage } from '../../api/client';
 import { versionApi, versionErrorText, type VersionSummary } from '../../api/versions';
 import { num, shortDateTime } from '../../lib/format';
+import ExportModal from '../export/ExportModal';
+import MobilePreviewPanel from '../preview/MobilePreviewPanel';
 import EditorToolbar from './EditorToolbar';
+import { FocusMode, focusModeStorage, setFocusMode } from './focusMode';
 import SaveStatusBadge from './SaveStatusBadge';
 import { countChars } from './textCount';
+import StoryboardLinksPanel from './StoryboardLinksPanel';
 import { useAutosave } from './useAutosave';
 import VersionPanel from './VersionPanel';
 
@@ -42,9 +46,16 @@ export default function ChapterWorkspace({
   const [counts, setCounts] = useState(() => ({ withSpaces: chapter.wordCount, withoutSpaces: null as number | null }));
   const [isEmpty, setIsEmpty] = useState(false);
   const rafRef = useRef<number | undefined>(undefined);
+  /** 집중 모드 (설계서 5.12). 마지막 선택을 이 기기에 기억한다 */
+  const [focusOn, setFocusOn] = useState(focusModeStorage.get);
+  /** 오른쪽 보조 패널: 한 번에 하나만 연다 (버전 기록은 전체 화면 패널이라 별도) */
+  const [sidePanel, setSidePanel] = useState<'storyboard' | 'preview' | null>(null);
 
   const editor = useEditor({
-    extensions: [StarterKit.configure({ link: { openOnClick: false } })],
+    extensions: [
+      StarterKit.configure({ link: { openOnClick: false } }),
+      FocusMode.configure({ initial: focusOn }),
+    ],
     content: initial.content,
     editorProps: {
       attributes: {
@@ -97,6 +108,8 @@ export default function ChapterWorkspace({
     restored: initial.restored,
     onSaved: handleSaved,
   });
+
+  const [exportOpen, setExportOpen] = useState(false);
 
   // ---- 원고 버전 (설계서 5.5) ----
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -176,6 +189,31 @@ export default function ChapterWorkspace({
     return () => window.removeEventListener('keydown', onKey);
   }, [saveNow, quickVersion]);
 
+  // ---- 집중 모드 ----
+  const toggleFocus = useCallback(
+    (on: boolean) => {
+      setFocusOn(on);
+      focusModeStorage.set(on);
+      if (editor) {
+        setFocusMode(editor, on);
+        if (on) editor.commands.focus();
+      }
+    },
+    [editor],
+  );
+
+  // ESC: 일반 모드로 복귀 (버전 기록 창이 열려 있으면 그 창이 먼저 처리한다)
+  useEffect(() => {
+    if (!focusOn || versionsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) toggleFocus(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusOn, versionsOpen, toggleFocus]);
+
+  const togglePanel = (panel: 'storyboard' | 'preview') => setSidePanel((cur) => (cur === panel ? null : panel));
+
   const reloadServer = () => {
     if (!window.confirm('이 기기에서 저장하지 못한 변경 내용을 버리고 서버 버전을 불러올까요?')) return;
     discard();
@@ -219,6 +257,61 @@ export default function ChapterWorkspace({
             <Save className="w-3.5 h-3.5" />
           </button>
           <button
+            onClick={() => toggleFocus(!focusOn)}
+            aria-pressed={focusOn}
+            className={`px-2 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${
+              focusOn
+                ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+            title="집중 모드 (ESC로 해제)"
+            aria-label="집중 모드"
+          >
+            <Focus className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">집중</span>
+          </button>
+          <button
+            onClick={() => togglePanel('storyboard')}
+            aria-pressed={sidePanel === 'storyboard'}
+            className={`px-2 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${
+              sidePanel === 'storyboard'
+                ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+            title="연결된 스토리보드 항목"
+            aria-label="연결된 스토리보드 항목"
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">스토리보드</span>
+          </button>
+          <button
+            onClick={() => togglePanel('preview')}
+            aria-pressed={sidePanel === 'preview'}
+            className={`px-2 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 ${
+              sidePanel === 'preview'
+                ? 'border-indigo-300 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+            title="모바일 미리보기"
+            aria-label="모바일 미리보기"
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">미리보기</span>
+          </button>
+          <button
+            onClick={() => {
+              // 내보내기는 서버에 저장된 원고 기준이므로 남은 변경을 먼저 저장한다
+              saveNow();
+              setExportOpen(true);
+            }}
+            className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1"
+            title="원고 내보내기 (TXT)"
+            aria-label="원고 내보내기"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">내보내기</span>
+          </button>
+          <button
             onClick={() => setVersionsOpen(true)}
             className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold flex items-center gap-1"
             title="버전 기록 (Ctrl+Shift+S: 현재 원고 버전 저장)"
@@ -240,6 +333,15 @@ export default function ChapterWorkspace({
         >
           {versionNotice.text}
         </div>
+      )}
+
+      {exportOpen && (
+        <ExportModal
+          novelId={chapter.novelId}
+          novelTitle={novelTitle ?? ''}
+          initialChapterIds={[chapter.chapterId]}
+          onClose={() => setExportOpen(false)}
+        />
       )}
 
       {versionsOpen && (
@@ -294,38 +396,67 @@ export default function ChapterWorkspace({
         </div>
       )}
 
-      {/* 원고 용지 */}
-      <div className="flex-1 overflow-y-auto p-3 sm:p-6 flex justify-center">
-        <div className="w-full max-w-[740px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-card flex flex-col min-h-[540px] h-fit">
-          <div className="px-5 sm:px-10 pt-6 sm:pt-7 pb-4 border-b border-slate-100 dark:border-slate-800">
-            {novelTitle && <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate mb-1">{novelTitle}</p>}
-            <div className="flex items-center gap-2">
-              <span className="text-xl sm:text-2xl font-bold text-slate-400 shrink-0">{chapter.chapterNo}화.</span>
-              <TitleInput chapter={chapter} onRenamed={onRenamed} />
-            </div>
-          </div>
+      {focusOn && (
+        <div className="px-4 py-1 border-b border-indigo-100 dark:border-indigo-950 bg-indigo-50/70 dark:bg-indigo-950/30 text-[11px] text-indigo-700 dark:text-indigo-300 flex items-center justify-between gap-2 shrink-0">
+          <span>집중 모드: 커서가 있는 문단만 선명하게 표시합니다.</span>
+          <button onClick={() => toggleFocus(false)} className="font-semibold hover:underline shrink-0">
+            해제 (ESC)
+          </button>
+        </div>
+      )}
 
-          <div className="relative flex-1 px-5 sm:px-10 py-6" onClick={() => editor?.commands.focus()}>
-            {isEmpty && (
-              <p className="absolute left-5 sm:left-10 top-6 font-serif text-[16px] text-slate-300 dark:text-slate-600 pointer-events-none select-none">
-                여기에 원고를 써 보세요. 입력을 멈추면 자동으로 저장됩니다.
-              </p>
-            )}
-            <EditorContent editor={editor} />
-          </div>
-
-          <div className="px-5 sm:px-6 py-2.5 bg-slate-50/80 dark:bg-slate-850/80 border-t border-slate-100 dark:border-slate-800 rounded-b-2xl flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <div className="flex items-center gap-4">
-              <span>
-                공백 포함 <strong className="text-slate-800 dark:text-slate-200">{num(counts.withSpaces)}자</strong>
-              </span>
-              <span>
-                공백 제외 <strong className="text-slate-800 dark:text-slate-200">{num(counts.withoutSpaces)}자</strong>
-              </span>
+      <div className="flex-1 flex min-h-0">
+        {/* 원고 용지 */}
+        <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-6 flex justify-center">
+          <div className="w-full max-w-[740px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-card flex flex-col min-h-[540px] h-fit">
+            <div className="px-5 sm:px-10 pt-6 sm:pt-7 pb-4 border-b border-slate-100 dark:border-slate-800">
+              {novelTitle && <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate mb-1">{novelTitle}</p>}
+              <div className="flex items-center gap-2">
+                <span className="text-xl sm:text-2xl font-bold text-slate-400 shrink-0">{chapter.chapterNo}화.</span>
+                <TitleInput chapter={chapter} onRenamed={onRenamed} />
+              </div>
             </div>
-            <span className="text-[11px] text-slate-400">Ctrl+S 즉시 저장 · Ctrl+Shift+S 버전 저장</span>
+
+            <div className="relative flex-1 px-5 sm:px-10 py-6" onClick={() => editor?.commands.focus()}>
+              {isEmpty && (
+                <p className="absolute left-5 sm:left-10 top-6 font-serif text-[16px] text-slate-300 dark:text-slate-600 pointer-events-none select-none">
+                  여기에 원고를 써 보세요. 입력을 멈추면 자동으로 저장됩니다.
+                </p>
+              )}
+              <EditorContent editor={editor} />
+            </div>
+
+            <div className="px-5 sm:px-6 py-2.5 bg-slate-50/80 dark:bg-slate-850/80 border-t border-slate-100 dark:border-slate-800 rounded-b-2xl flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-4">
+                <span>
+                  공백 포함 <strong className="text-slate-800 dark:text-slate-200">{num(counts.withSpaces)}자</strong>
+                </span>
+                <span>
+                  공백 제외 <strong className="text-slate-800 dark:text-slate-200">{num(counts.withoutSpaces)}자</strong>
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-400">Ctrl+S 즉시 저장 · Ctrl+Shift+S 버전 저장</span>
+            </div>
           </div>
         </div>
+
+        {/* 오른쪽 보조 패널 (데스크톱: 원고 옆, 태블릿·모바일: 오버레이 드로어) */}
+        {sidePanel && (
+          <>
+            <div className="fixed inset-0 bg-black/30 z-20 lg:hidden" onClick={() => setSidePanel(null)} />
+            <aside
+              className={`absolute lg:static z-30 inset-y-0 right-0 w-full max-w-[90vw] shrink-0 border-l border-slate-200/80 dark:border-slate-800 shadow-xl lg:shadow-none ${
+                sidePanel === 'preview' ? 'sm:w-[440px]' : 'sm:w-80'
+              }`}
+            >
+              {sidePanel === 'storyboard' ? (
+                <StoryboardLinksPanel chapterId={chapter.chapterId} onClose={() => setSidePanel(null)} />
+              ) : editor ? (
+                <MobilePreviewPanel editor={editor} onClose={() => setSidePanel(null)} />
+              ) : null}
+            </aside>
+          </>
+        )}
       </div>
     </div>
   );

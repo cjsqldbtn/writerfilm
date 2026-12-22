@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, BookOpen, GitBranch, LayoutGrid, Plus, RefreshCw } from 'lucide-react';
 import { errorMessage } from '../api/client';
 import { chapterApi, type ChapterSummary } from '../api/chapters';
@@ -34,6 +35,10 @@ export default function StoryboardPage() {
   const [manuscriptError, setManuscriptError] = useState<string | null>(null);
   /** 보드가 바뀔 때마다 증가 (관계 목록 재조회) */
   const [version, setVersion] = useState(0);
+
+  // 에디터 '연결된 스토리보드 항목'에서 ?item=ID로 들어오면 그 항목으로 스크롤하고 잠시 강조한다
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusItemId = Number(searchParams.get('item')) || null;
 
   const requestRef = useRef(0);
   const load = useCallback(async () => {
@@ -77,6 +82,33 @@ export default function StoryboardPage() {
       cancelled = true;
     };
   }, [novelId]);
+
+  useEffect(() => {
+    if (focusItemId == null || !board) return;
+    const exists = board.chapters.some((c) => c.items.some((i) => i.itemId === focusItemId));
+    if (exists) {
+      setTab('board');
+      setNeedsCheckOnly(false);
+    }
+    // 보드 탭이 그려진 뒤 스크롤
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`sb-item-${focusItemId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-2');
+        window.setTimeout(() => el.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-2'), 2500);
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('item');
+          return next;
+        },
+        { replace: true },
+      );
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [focusItemId, board, setSearchParams]);
 
   /** 공통 실행: 진행 중 잠금 + 오류 표시 + 성공 후 보드 재조회 */
   const run = async (fn: () => Promise<unknown>, fallback: string): Promise<boolean> => {

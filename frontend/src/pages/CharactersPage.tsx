@@ -15,6 +15,7 @@ import CharacterSheet from '../components/characters/CharacterSheet';
 import FieldEditor from '../components/characters/FieldEditor';
 import TemplateLibrary from '../components/characters/TemplateLibrary';
 import { StateBox } from '../components/dashboard/Card';
+import { orderBy, sameOrder } from '../lib/dnd';
 
 type Tab = 'sheet' | 'fields';
 
@@ -91,6 +92,26 @@ export default function CharactersPage() {
     reloadFields().catch(() => undefined);
   };
 
+  /** v4.5: 캐릭터 순서 변경. 낙관적으로 반영하고 실패하면 되돌린다 */
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const reorderCharacters = async (ids: number[]) => {
+    if (novelId == null) return;
+    const prev = characters;
+    if (sameOrder(ids, prev.map((c) => c.characterId))) return;
+    setCharacters(orderBy(prev, ids, (c) => c.characterId));
+    setOrderError(null);
+    setOrderBusy(true);
+    try {
+      setCharacters(await characterApi.reorderCharacters(novelId, ids));
+    } catch (err) {
+      setCharacters(prev);
+      setOrderError(errorMessage(err, '캐릭터 순서를 바꾸지 못했습니다.'));
+    } finally {
+      setOrderBusy(false);
+    }
+  };
+
   const onDeleted = (characterId: number) => {
     const rest = characters.filter((c) => c.characterId !== characterId);
     setCharacters(rest);
@@ -151,7 +172,10 @@ export default function CharactersPage() {
                 setSelectedId(id);
               }}
               onCreate={() => setCreating(true)}
+              onReorder={reorderCharacters}
+              reorderBusy={orderBusy}
             />
+            {orderError && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{orderError}</p>}
           </div>
           <div className="lg:col-span-8 xl:col-span-9">
             {creating || selectedId != null ? (

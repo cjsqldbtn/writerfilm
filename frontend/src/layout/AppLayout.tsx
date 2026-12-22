@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, BookOpen, CalendarDays, ClipboardList, Globe2, LayoutGrid, LogOut, Menu, Moon, PenLine, PenTool, Sun, UserCog, Users, X,
+  BarChart3, BookOpen, CalendarDays, ClipboardList, Globe2, LayoutGrid, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, PenLine, PenTool, Sun, UserCog, Users, X,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
@@ -48,6 +48,8 @@ const TITLES: Record<string, string> = {
   '/account': '계정 · 집필 설정',
 };
 
+const COLLAPSED_KEY = 'writerfilm.sidebarCollapsed';
+
 export default function AppLayout() {
   const { member, logout } = useAuth();
   const { novels, selected, select } = useNovels();
@@ -55,6 +57,13 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dark, setDark] = useState(() => localStorage.getItem('writerfilm.theme') === 'dark');
+  /** v4.5: 넓은 화면(lg 이상)에서 사이드바를 아이콘만 보이게 접는다. 모바일 서랍 메뉴는 항상 펼친 모양 */
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
+  useEffect(() => {
+    localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0');
+  }, [collapsed]);
+  /** 접힌 상태에서만 숨길 요소 (lg 이상) */
+  const wide = collapsed ? 'lg:hidden' : '';
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -70,18 +79,45 @@ export default function AppLayout() {
     <div className="h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans">
       {mobileOpen && <div className="fixed inset-0 bg-black/30 z-30 lg:hidden" onClick={() => setMobileOpen(false)} />}
       <aside
-        className={`fixed lg:static z-40 inset-y-0 left-0 w-64 shrink-0 flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 transition-transform ${
+        className={`fixed lg:static z-40 inset-y-0 left-0 w-64 ${collapsed ? 'lg:w-16' : ''} shrink-0 flex flex-col transition-[width,transform] bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800">
-          <span className="font-bold text-sm">✒️ 집필 관리</span>
+        <div
+          className={`h-14 px-4 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 ${
+            collapsed ? 'lg:px-0 lg:justify-center' : ''
+          }`}
+        >
+          <span className={`font-bold text-sm whitespace-nowrap ${wide}`}>✒️ 집필 관리</span>
           <button className="lg:hidden p-1" onClick={() => setMobileOpen(false)} aria-label="메뉴 닫기">
             <X className="w-4 h-4" />
           </button>
+          <button
+            className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+            aria-expanded={!collapsed}
+            title={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+          >
+            {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
         </div>
 
-        <div className="p-3">
+        {/* 접힌 상태: 현재 작품 카드 대신 작품 아이콘 (작품 관리로 이동) */}
+        {collapsed && (
+          <div className="hidden lg:flex justify-center py-3">
+            <button
+              onClick={() => navigate('/novels')}
+              className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-xs font-bold text-indigo-600 dark:text-indigo-400"
+              title={selected ? `현재 작품: ${selected.title}${progress == null ? '' : ` (${progress}%)`}` : '작품 관리'}
+              aria-label={selected ? `현재 작품: ${selected.title}` : '작품 관리'}
+            >
+              {selected ? selected.title.charAt(0) : <BookOpen className="w-4 h-4" />}
+            </button>
+          </div>
+        )}
+
+        <div className={`p-3 ${wide}`}>
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
             <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-1">현재 선택 작품</div>
             {novels.length === 0 ? (
@@ -114,21 +150,28 @@ export default function AppLayout() {
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2.5 py-1.5 space-y-3">
+        <nav className={`flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-1.5 space-y-3 ${collapsed ? 'lg:px-2' : ''}`}>
           {NAV.map((g, i) => (
             <div key={i} className="space-y-0.5">
               {g.group && (
-                <div className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {g.group}
-                </div>
+                <>
+                  <div className={`px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 whitespace-nowrap ${wide}`}>
+                    {g.group}
+                  </div>
+                  {collapsed && <div className="hidden lg:block mx-2 mb-1.5 border-t border-slate-200/80 dark:border-slate-800" />}
+                </>
               )}
               {g.items.map(({ to, label, icon: Icon, end }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={end}
+                  title={collapsed ? label : undefined}
+                  aria-label={collapsed ? label : undefined}
                   className={({ isActive }) =>
                     `w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-all ${
+                      collapsed ? 'lg:justify-center lg:px-0' : ''
+                    } ${
                       isActive
                         ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 font-semibold'
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -136,7 +179,7 @@ export default function AppLayout() {
                   }
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <span className={`truncate ${wide}`}>{label}</span>
                 </NavLink>
               ))}
             </div>
@@ -144,11 +187,18 @@ export default function AppLayout() {
         </nav>
 
         <div className="p-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
-          <div className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/60 dark:border-slate-800">
-            <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+          <div
+            className={`flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/60 dark:border-slate-800 ${
+              collapsed ? 'lg:flex-col lg:gap-1.5 lg:p-1.5' : ''
+            }`}
+          >
+            <div
+              className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0"
+              title={collapsed ? `${member?.penName} 작가` : undefined}
+            >
               {member?.penName.charAt(0)}
             </div>
-            <p className="flex-1 text-xs font-bold truncate">{member?.penName} 작가</p>
+            <p className={`flex-1 text-xs font-bold truncate ${wide}`}>{member?.penName} 작가</p>
             <button onClick={() => setDark((d) => !d)} className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700" title="다크/라이트 모드">
               {dark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>

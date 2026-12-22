@@ -25,6 +25,14 @@ public interface NovelMapper {
     /** 소프트 삭제 (IS_DELETED=1, DELETED_AT=SYSTIMESTAMP). 이미 삭제되었으면 0 */
     int softDelete(@Param("novelId") Long novelId);
 
+    /** 회원별 작품 순서 변경을 직렬화하기 위한 회원 행 잠금 */
+    Long lockMember(@Param("memberId") Long memberId);
+
+    List<Long> findIdsByMemberId(@Param("memberId") Long memberId);
+
+    int updateDisplayOrder(@Param("memberId") Long memberId, @Param("novelId") Long novelId,
+            @Param("displayOrder") int displayOrder);
+
     /** 작품의 출판 계약 목록 (출판사명 포함) */
     List<NovelContractDto> findContracts(@Param("novelId") Long novelId);
 }
