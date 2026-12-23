@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, BookOpen, CalendarDays, ClipboardList, Globe2, LayoutGrid, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, PenLine, PenTool, Sun, UserCog, Users, X,
+  BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Globe2, LayoutGrid, LogOut, Mail, Menu, Moon, PanelLeftClose, PanelLeftOpen, PenLine, PenTool, Sun, UserCog, Users, Wallet, X,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
@@ -33,6 +33,14 @@ const NAV: { group: string | null; items: NavItem[] }[] = [
       { to: '/stats', label: '일별·작품별 집필 통계', icon: BarChart3 },
     ],
   },
+  {
+    group: '출판사 관리',
+    items: [
+      { to: '/publishers', label: '출판사 · 계약', icon: Building2 },
+      { to: '/mails', label: '메일 정리함', icon: Mail },
+      { to: '/settlements', label: '정산 관리', icon: Wallet },
+    ],
+  },
   { group: '환경 설정', items: [{ to: '/account', label: '계정 · 집필 설정', icon: UserCog }] },
 ];
 
@@ -45,6 +53,9 @@ const TITLES: Record<string, string> = {
   '/world': '세계관 시트',
   '/calendar': '집필 일정 달력 & 휴식일',
   '/stats': '일별·작품별 집필 통계',
+  '/publishers': '출판사 · 계약',
+  '/mails': '메일 정리함',
+  '/settlements': '정산 관리',
   '/account': '계정 · 집필 설정',
 };
 

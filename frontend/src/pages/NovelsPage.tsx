@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Download, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { BookOpen, Download, Mail, Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/client';
 import { contractsConflict, NOVEL_STATUS_LABEL, novelApi, type Novel, type NovelDeleteConflict } from '../api/novels';
 import { useNovels } from '../auth/NovelContext';
@@ -236,6 +237,13 @@ export default function NovelsPage() {
                   </h2>
                 </div>
                 <div className="flex gap-2">
+                <Link
+                  to={`/mails?novelId=${selected.novelId}`}
+                  title="이 작품과 연결된 출판사 메일 기록 보기"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <Mail className="w-3.5 h-3.5" /> 메일 기록
+                </Link>
                 <button
                   onClick={() => setExporting(true)}
                   disabled={selected.chapterCount === 0}

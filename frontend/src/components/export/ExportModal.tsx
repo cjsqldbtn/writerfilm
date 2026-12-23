@@ -1,13 +1,18 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Download, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { chapterApi, type ChapterSummary } from '../../api/chapters';
 import {
   DEFAULT_SINGLE_PATTERN,
   DEFAULT_SPLIT_PATTERN,
+  TYPOGRAPHY_LIMITS,
   exportApi,
+  type ExportFontFamily,
   type ExportFormat,
+  type ExportHistoryItem,
 } from '../../api/export';
+import ExportHistoryList from './ExportHistoryList';
+import ExportTypographyFields from './ExportTypographyFields';
 
 interface Props {
   novelId: number;
@@ -17,11 +22,20 @@ interface Props {
   initialChapterIds?: number[];
 }
 
-const FORMATS: { value: ExportFormat; label: string; ready: boolean }[] = [
-  { value: 'TXT', label: 'TXT', ready: true },
-  { value: 'DOCX', label: 'DOCX', ready: false },
-  { value: 'PDF', label: 'PDF', ready: false },
+const FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
+  { value: 'TXT', label: 'TXT', hint: '텍스트' },
+  { value: 'DOCX', label: 'DOCX', hint: 'Word' },
+  { value: 'PDF', label: 'PDF', hint: '보관용' },
 ];
+
+const { fontSize: FONT_SIZE, lineSpacing: LINE_SPACING, margin: MARGIN } = TYPOGRAPHY_LIMITS;
+
+/** 숫자 입력 검증: 비었거나 범위 밖이면 null */
+function parseInRange(value: string, min: number, max: number): number | null {
+  if (value.trim() === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
 
 const PATTERN_MAX = 200;
 const NAME_MAX = 100;
@@ -78,6 +92,14 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
   const [includeTitles, setIncludeTitles] = useState(true);
   const [bom, setBom] = useState(true);
   const [pattern, setPattern] = useState(DEFAULT_SINGLE_PATTERN);
+  // DOCX/PDF 조판 옵션 (입력 중 값을 그대로 두기 위해 문자열로 보관)
+  const [fontFamily, setFontFamily] = useState<ExportFontFamily>('SANS');
+  const [fontSize, setFontSize] = useState(String(FONT_SIZE.default));
+  const [lineSpacing, setLineSpacing] = useState(String(LINE_SPACING.default));
+  const [margin, setMargin] = useState(String(MARGIN.default));
+
+  const [history, setHistory] = useState<ExportHistoryItem[] | null>(null);
+  const [historyError, setHistoryError] = useState(false);
 
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +126,20 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
       cancelled = true;
     };
   }, [novelId, initialIds]);
+
+  const loadHistory = useCallback(() => {
+    exportApi
+      .history(novelId)
+      .then((list) => {
+        setHistory(list);
+        setHistoryError(false);
+      })
+      .catch(() => setHistoryError(true));
+  }, [novelId]);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -145,6 +181,21 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
         ? '회차별 파일 분리 시 {no}, {no3} 또는 {title} 토큰이 필요합니다.'
         : null;
 
+  const typographic = format !== 'TXT';
+  const parsedFontSize = parseInRange(fontSize, FONT_SIZE.min, FONT_SIZE.max);
+  const parsedLineSpacing = parseInRange(lineSpacing, LINE_SPACING.min, LINE_SPACING.max);
+  const parsedMargin = parseInRange(margin, MARGIN.min, MARGIN.max);
+  const parsedMarginInt = parsedMargin != null && Number.isInteger(parsedMargin) ? parsedMargin : null;
+  const typographyError = !typographic
+    ? null
+    : parsedFontSize == null
+      ? `글자 크기는 ${FONT_SIZE.min}~${FONT_SIZE.max}pt 사이로 입력해 주세요.`
+      : parsedLineSpacing == null
+        ? `줄 간격은 ${LINE_SPACING.min.toFixed(1)}~${LINE_SPACING.max.toFixed(1)} 사이로 입력해 주세요.`
+        : parsedMarginInt == null
+          ? `여백은 ${MARGIN.min}~${MARGIN.max}mm 사이의 정수로 입력해 주세요.`
+          : null;
+
   const preview = useMemo(() => {
     const ext = format.toLowerCase();
     if (!splitFiles) return [`${sanitize(applyPattern(effectivePattern, novelTitle, null, null))}.${ext}`];
@@ -159,6 +210,7 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
     e.preventDefault();
     if (selected.size === 0) return setError('내보낼 회차를 하나 이상 선택해 주세요.');
     if (patternError) return setError(patternError);
+    if (typographyError) return setError(typographyError);
     setExporting(true);
     setError(null);
     setDone(null);
@@ -170,9 +222,18 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
         splitFiles,
         includeTitles,
         fileNamePattern: pattern.trim() || undefined,
-        bom,
+        ...(typographic
+          ? {
+              // PDF는 Noto Sans KR만 임베드하므로 고딕으로 보낸다
+              fontFamily: format === 'PDF' ? 'SANS' : fontFamily,
+              fontSize: parsedFontSize ?? undefined,
+              lineSpacing: parsedLineSpacing ?? undefined,
+              margin: parsedMarginInt ?? undefined,
+            }
+          : { bom }),
       });
       setDone(`${fileName} 파일을 내려받았습니다.`);
+      loadHistory();
     } catch (err) {
       setError(errorMessage(err, '원고를 내보내지 못했습니다.'));
     } finally {
@@ -219,7 +280,6 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
                   type="button"
                   role="radio"
                   aria-checked={format === f.value}
-                  disabled={!f.ready}
                   onClick={() => setFormat(f.value)}
                   className={`flex-1 px-3 py-2 rounded-lg text-xs font-semibold border ${
                     format === f.value
@@ -228,7 +288,7 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
                   } disabled:opacity-50 disabled:cursor-not-allowed`}
                 >
                   {f.label}
-                  {!f.ready && <span className="ml-1 font-normal text-[10px] text-slate-400">준비 중</span>}
+                  <span className="ml-1 font-normal text-[10px] text-slate-400">{f.hint}</span>
                 </button>
               ))}
             </div>
@@ -307,16 +367,33 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
               />
               회차 제목 포함
             </label>
-            <label className="flex items-start gap-2 text-sm cursor-pointer">
-              <input type="checkbox" className={`${checkCls} mt-0.5`} checked={bom} onChange={(e) => setBom(e.target.checked)} />
-              <span>
-                UTF-8 BOM 추가
-                <span className="block text-[11px] text-slate-400">
-                  Windows 메모장 등에서 한글이 깨지지 않도록 파일 앞에 표식을 넣습니다.
+            {format === 'TXT' && (
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className={`${checkCls} mt-0.5`} checked={bom} onChange={(e) => setBom(e.target.checked)} />
+                <span>
+                  UTF-8 BOM 추가
+                  <span className="block text-[11px] text-slate-400">
+                    Windows 메모장 등에서 한글이 깨지지 않도록 파일 앞에 표식을 넣습니다.
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+            )}
           </div>
+
+          {typographic && (
+            <ExportTypographyFields
+              format={format}
+              fontFamily={fontFamily}
+              onFontFamily={setFontFamily}
+              fontSize={fontSize}
+              onFontSize={setFontSize}
+              lineSpacing={lineSpacing}
+              onLineSpacing={setLineSpacing}
+              margin={margin}
+              onMargin={setMargin}
+              error={typographyError}
+            />
+          )}
 
           <label className="block">
             <span className={labelCls}>파일명 규칙</span>
@@ -356,6 +433,8 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
               {done}
             </p>
           )}
+
+          <ExportHistoryList history={history} failed={historyError} />
         </div>
 
         <div className="px-5 py-4 flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
@@ -369,11 +448,13 @@ export default function ExportModal({ novelId, novelTitle, onClose, initialChapt
           </button>
           <button
             type="submit"
-            disabled={exporting || loading || !!loadError || selected.size === 0 || !!patternError}
+            disabled={
+              exporting || loading || !!loadError || selected.size === 0 || !!patternError || !!typographyError
+            }
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
-            {exporting ? '내보내는 중…' : '내보내기'}
+            {exporting ? (typographic ? '문서를 만드는 중…' : '내보내는 중…') : '내보내기'}
           </button>
         </div>
       </form>

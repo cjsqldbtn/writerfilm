@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.publisher.ContractMapper">
+
+	<sql id="contractSelect">
+		SELECT C.CONTRACT_ID, C.NOVEL_ID, C.PUBLISHER_ID, C.ROYALTY_RATE, C.CONTRACT_DATE, C.CONTRACT_STATUS,
+		       P.PUBLISHER_NAME, N.TITLE AS NOVEL_TITLE, N.IS_DELETED AS NOVEL_DELETED,
+		       (SELECT COUNT(*) FROM SETTLEMENT S WHERE S.CONTRACT_ID = C.CONTRACT_ID) AS SETTLEMENT_COUNT
+		  FROM PUBLISHER_CONTRACT C
+		  JOIN PUBLISHER P ON P.PUBLISHER_ID = C.PUBLISHER_ID
+		  JOIN NOVEL N ON N.NOVEL_ID = C.NOVEL_ID
+	</sql>
+
+	<!-- 작품을 소프트 삭제해도 계약은 보존되므로 IS_DELETED와 무관하게 조회하고 NOVEL_DELETED로 알린다 -->
+	<select id="findContracts" resultType="com.ha.writerfilm.publisher.ContractRow">
+		<include refid="contractSelect"/>
+		 WHERE P.MEMBER_ID = #{memberId}
+		<if test="publisherId != null">
+		   AND C.PUBLISHER_ID = #{publisherId}
+		</if>
+		<if test="novelId != null">
+		   AND C.NOVEL_ID = #{novelId}
+		</if>
+		 ORDER BY C.CONTRACT_DATE DESC, C.CONTRACT_ID DESC
+	</select>
+
+	<select id="findOne" resultType="com.ha.writerfilm.publisher.ContractRow">
+		<include refid="contractSelect"/>
+		 WHERE C.CONTRACT_ID = #{contractId}
+		   AND P.MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="lockContract" resultType="long">
+		SELECT C.CONTRACT_ID
+		  FROM PUBLISHER_CONTRACT C
+		 WHERE C.CONTRACT_ID = #{contractId}
+		   AND EXISTS (SELECT 1 FROM PUBLISHER P WHERE P.PUBLISHER_ID = C.PUBLISHER_ID AND P.MEMBER_ID = #{memberId})
+		   FOR UPDATE
+	</select>
+
+	<insert id="insert" parameterType="com.ha.writerfilm.publisher.ContractRow">
+		<selectKey keyProperty="contractId" resultType="long" order="BEFORE">
+			SELECT SEQ_CONTRACT_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO PUBLISHER_CONTRACT (CONTRACT_ID, NOVEL_ID, PUBLISHER_ID, ROYALTY_RATE, CONTRACT_DATE, CONTRACT_STATUS)
+		VALUES (#{contractId}, #{novelId}, #{publisherId}, #{royaltyRate}, #{contractDate}, #{contractStatus})
+	</insert>
+
+	<update id="update" parameterType="com.ha.writerfilm.publisher.ContractRow">
+		UPDATE PUBLISHER_CONTRACT
+		   SET NOVEL_ID = #{novelId},
+		       PUBLISHER_ID = #{publisherId},
+		       ROYALTY_RATE = #{royaltyRate},
+		       CONTRACT_DATE = #{contractDate},
+		       CONTRACT_STATUS = #{contractStatus}
+		 WHERE CONTRACT_ID = #{contractId}
+	</update>
+
+	<delete id="delete">
+		DELETE FROM PUBLISHER_CONTRACT WHERE CONTRACT_ID = #{contractId}
+	</delete>
+
+	<select id="countSettlements" resultType="int">
+		SELECT COUNT(*) FROM SETTLEMENT WHERE CONTRACT_ID = #{contractId}
+	</select>
+</mapper>

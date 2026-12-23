@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.mail.MailMapper">
+
+	<!-- 계약 상태 조건의 기준 계약: 작품 필터(숫자)가 있으면 그 작품의 계약만, 아니면 출판사의 모든 계약 -->
+	<sql id="contractNovel">
+		<if test="novelId != null">
+		   AND C.NOVEL_ID = #{novelId}
+		</if>
+	</sql>
+
+	<sql id="mailColumns">
+		M.MAIL_ID, M.PUBLISHER_ID, M.NOVEL_ID, M.CONTACT_NAME, M.EMAIL_ADDRESS, M.MAIL_TYPE, M.DIRECTION,
+		M.SUBJECT, M.MAIL_AT, M.PROCESS_STATUS, M.MEMO, M.CREATED_AT,
+		P.PUBLISHER_NAME, N.TITLE AS NOVEL_TITLE, N.IS_DELETED AS NOVEL_DELETED,
+		(SELECT COUNT(*) FROM PUBLISHER_MAIL_FILE F WHERE F.MAIL_ID = M.MAIL_ID) AS FILE_COUNT
+	</sql>
+
+	<!-- 계약 상태 정의는 ContractFilter와 같다: ACTIVE=협의중·유효 계약 있음, ENDED=계약은 있으나 모두 종료·취소, NONE=계약 없음 -->
+	<sql id="searchWhere">
+		  FROM PUBLISHER_MAIL M
+		  JOIN PUBLISHER P ON P.PUBLISHER_ID = M.PUBLISHER_ID
+		  LEFT JOIN NOVEL N ON N.NOVEL_ID = M.NOVEL_ID
+		 WHERE P.MEMBER_ID = #{memberId}
+		<if test="publisherId != null">
+		   AND M.PUBLISHER_ID = #{publisherId}
+		</if>
+		<if test="commonOnly">
+		   AND M.NOVEL_ID IS NULL
+		</if>
+		<if test="novelId != null">
+		   AND M.NOVEL_ID = #{novelId}
+		</if>
+		<if test="mailType != null">
+		   AND M.MAIL_TYPE = #{mailType}
+		</if>
+		<if test="processStatus != null">
+		   AND M.PROCESS_STATUS = #{processStatus}
+		</if>
+		<if test="direction != null">
+		   AND M.DIRECTION = #{direction}
+		</if>
+		<if test="fromAt != null">
+		   AND NVL(M.MAIL_AT, M.CREATED_AT) &gt;= #{fromAt}
+		</if>
+		<if test="toAt != null">
+		   AND NVL(M.MAIL_AT, M.CREATED_AT) &lt; #{toAt}
+		</if>
+		<if test="q != null">
+		   AND (INSTR(UPPER(P.PUBLISHER_NAME), #{q}) &gt; 0
+		        OR INSTR(UPPER(M.EMAIL_ADDRESS), #{q}) &gt; 0
+		        OR INSTR(UPPER(M.CONTACT_NAME), #{q}) &gt; 0
+		        OR INSTR(UPPER(M.SUBJECT), #{q}) &gt; 0)
+		</if>
+		<choose>
+			<when test="contractStatus == 'ACTIVE'">
+		   AND EXISTS (SELECT 1 FROM PUBLISHER_CONTRACT C
+		                WHERE C.PUBLISHER_ID = M.PUBLISHER_ID <include refid="contractNovel"/>
+		                  AND C.CONTRACT_STATUS IN ('NEGOTIATING', 'ACTIVE'))
+			</when>
+			<when test="contractStatus == 'ENDED'">
+		   AND EXISTS (SELECT 1 FROM PUBLISHER_CONTRACT C
+		                WHERE C.PUBLISHER_ID = M.PUBLISHER_ID <include refid="contractNovel"/>)
+		   AND NOT EXISTS (SELECT 1 FROM PUBLISHER_CONTRACT C
+		                    WHERE C.PUBLISHER_ID = M.PUBLISHER_ID <include refid="contractNovel"/>
+		                      AND C.CONTRACT_STATUS IN ('NEGOTIATING', 'ACTIVE'))
+			</when>
+			<when test="contractStatus == 'NONE'">
+		   AND NOT EXISTS (SELECT 1 FROM PUBLISHER_CONTRACT C
+		                    WHERE C.PUBLISHER_ID = M.PUBLISHER_ID <include refid="contractNovel"/>)
+			</when>
+		</choose>
+	</sql>
+
+	<!-- Oracle 11g: ROWNUM 페이징 (FETCH FIRST 미지원) -->
+	<select id="search" parameterType="com.ha.writerfilm.mail.MailSearch" resultType="com.ha.writerfilm.mail.MailRow">
+		SELECT *
+		  FROM (SELECT A.*, ROWNUM AS RN
+		          FROM (SELECT <include refid="mailColumns"/>,
+		                       CASE WHEN EXISTS (SELECT 1 FROM PUBLISHER_CONTRACT C
+		                                          WHERE C.PUBLISHER_ID = M.PUBLISHER_ID <include refid="contractNovel"/>
+		                                            AND C.CONTRACT_STATUS = 'ACTIVE')
+		                            THEN 1 ELSE 0 END AS PUBLISHER_CONTRACTED
+		                <include refid="searchWhere"/>
+		                 ORDER BY NVL(M.MAIL_AT, M.CREATED_AT) DESC, M.MAIL_ID DESC) A
+		         WHERE ROWNUM &lt;= #{endRow})
+		 WHERE RN &gt; #{startRow}
+		 ORDER BY RN
+	</select>
+
+	<select id="count" parameterType="com.ha.writerfilm.mail.MailSearch" resultType="int">
+		SELECT COUNT(*)
+		<include refid="searchWhere"/>
+	</select>
+
+	<select id="findOne" resultType="com.ha.writerfilm.mail.MailRow">
+		SELECT <include refid="mailColumns"/>,
+		       CASE WHEN EXISTS (SELECT 1 FROM PUBLISHER_CONTRACT C
+		                          WHERE C.PUBLISHER_ID = M.PUBLISHER_ID AND C.CONTRACT_STATUS = 'ACTIVE')
+		            THEN 1 ELSE 0 END AS PUBLISHER_CONTRACTED
+		  FROM PUBLISHER_MAIL M
+		  JOIN PUBLISHER P ON P.PUBLISHER_ID = M.PUBLISHER_ID
+		  LEFT JOIN NOVEL N ON N.NOVEL_ID = M.NOVEL_ID
+		 WHERE M.MAIL_ID = #{mailId}
+		   AND P.MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="lockMail" resultType="long">
+		SELECT M.MAIL_ID
+		  FROM PUBLISHER_MAIL M
+		  JOIN PUBLISHER P ON P.PUBLISHER_ID = M.PUBLISHER_ID
+		 WHERE M.MAIL_ID = #{mailId}
+		   AND P.MEMBER_ID = #{memberId}
+		   FOR UPDATE
+	</select>
+
+	<insert id="insert" parameterType="com.ha.writerfilm.mail.MailRow">
+		<selectKey keyProperty="mailId" resultType="long" order="BEFORE">
+			SELECT SEQ_MAIL_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO PUBLISHER_MAIL (
+		       MAIL_ID, PUBLISHER_ID, NOVEL_ID, CONTACT_NAME, EMAIL_ADDRESS, MAIL_TYPE, DIRECTION,
+		       SUBJECT, MAIL_AT, PROCESS_STATUS, MEMO, CREATED_AT)
+		VALUES (
+		       #{mailId}, #{publisherId}, #{novelId}, #{contactName}, #{emailAddress}, #{mailType}, #{direction},
+		       #{subject}, #{mailAt}, #{processStatus}, #{memo}, SYSTIMESTAMP)
+	</insert>
+
+	<update id="update" parameterType="com.ha.writerfilm.mail.MailRow">
+		UPDATE PUBLISHER_MAIL
+		   SET PUBLISHER_ID = #{publisherId},
+		       NOVEL_ID = #{novelId},
+		       CONTACT_NAME = #{contactName},
+		       EMAIL_ADDRESS = #{emailAddress},
+		       MAIL_TYPE = #{mailType},
+		       DIRECTION = #{direction},
+		       SUBJECT = #{subject},
+		       MAIL_AT = #{mailAt},
+		       PROCESS_STATUS = #{processStatus},
+		       MEMO = #{memo}
+		 WHERE MAIL_ID = #{mailId}
+	</update>
+
+	<update id="updateStatus">
+		UPDATE PUBLISHER_MAIL SET PROCESS_STATUS = #{processStatus} WHERE MAIL_ID = #{mailId}
+	</update>
+
+	<!-- 첨부 파일 메타데이터는 FK_PMFILE_MAIL ON DELETE CASCADE로 함께 삭제된다 -->
+	<delete id="delete">
+		DELETE FROM PUBLISHER_MAIL WHERE MAIL_ID = #{mailId}
+	</delete>
+
+	<sql id="fileColumns">
+		F.MAIL_FILE_ID, F.MAIL_ID, F.ORIGINAL_FILE_NAME, F.STORED_FILE_KEY, F.CONTENT_TYPE, F.FILE_SIZE, F.UPLOADED_AT
+	</sql>
+
+	<select id="findFiles" resultType="com.ha.writerfilm.mail.MailFileRow">
+		SELECT <include refid="fileColumns"/>
+		  FROM PUBLISHER_MAIL_FILE F
+		 WHERE F.MAIL_ID = #{mailId}
+		 ORDER BY F.UPLOADED_AT, F.MAIL_FILE_ID
+	</select>
+
+	<select id="countFiles" resultType="int">
+		SELECT COUNT(*) FROM PUBLISHER_MAIL_FILE WHERE MAIL_ID = #{mailId}
+	</select>
+
+	<select id="findFileKeys" resultType="string">
+		SELECT STORED_FILE_KEY FROM PUBLISHER_MAIL_FILE WHERE MAIL_ID = #{mailId}
+	</select>
+
+	<select id="findFile" resultType="com.ha.writerfilm.mail.MailFileRow">
+		SELECT <include refid="fileColumns"/>
+		  FROM PUBLISHER_MAIL_FILE F
+		  JOIN PUBLISHER_MAIL M ON M.MAIL_ID = F.MAIL_ID
+		  JOIN PUBLISHER P ON P.PUBLISHER_ID = M.PUBLISHER_ID
+		 WHERE F.MAIL_FILE_ID = #{mailFileId}
+		   AND P.MEMBER_ID = #{memberId}
+	</select>
+
+	<insert id="insertFile" parameterType="com.ha.writerfilm.mail.MailFileRow">
+		<selectKey keyProperty="mailFileId" resultType="long" order="BEFORE">
+			SELECT SEQ_MAIL_FILE_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO PUBLISHER_MAIL_FILE (
+		       MAIL_FILE_ID, MAIL_ID, ORIGINAL_FILE_NAME, STORED_FILE_KEY, CONTENT_TYPE, FILE_SIZE, UPLOADED_AT)
+		VALUES (
+		       #{mailFileId}, #{mailId}, #{originalFileName}, #{storedFileKey}, #{contentType}, #{fileSize}, SYSTIMESTAMP)
+	</insert>
+
+	<delete id="deleteFile">
+		DELETE FROM PUBLISHER_MAIL_FILE WHERE MAIL_FILE_ID = #{mailFileId}
+	</delete>
+</mapper>

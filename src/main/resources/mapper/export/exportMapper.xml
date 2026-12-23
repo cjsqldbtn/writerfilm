@@ -17,7 +17,7 @@
 	</select>
 
 	<select id="findChapters" resultType="com.ha.writerfilm.export.dto.ExportChapter">
-		SELECT c.CHAPTER_ID, c.CHAPTER_NO, c.TITLE
+		SELECT c.CHAPTER_ID, c.CHAPTER_NO, c.TITLE, NVL(DBMS_LOB.GETLENGTH(c.CONTENT), 0) AS CONTENT_LENGTH
 		  FROM CHAPTER c
 		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
 		 WHERE c.NOVEL_ID = #{novelId}
@@ -30,5 +30,19 @@
 		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.IS_DELETED = 0
 		 WHERE c.CHAPTER_ID = #{chapterId}
 		   AND c.NOVEL_ID = #{novelId}
+	</select>
+	<!-- FILE_PATH: 파일을 서버에 저장하지 않고 바로 내려받으므로 NULL (DB변경_v4.6 Q6) -->
+	<insert id="insertHistory">
+		INSERT INTO EXPORT_HISTORY (EXPORT_ID, NOVEL_ID, FILE_TYPE, FILE_PATH, CREATED_AT)
+		VALUES (SEQ_EXPORT_ID.NEXTVAL, #{novelId}, #{fileType}, NULL, SYSTIMESTAMP)
+	</insert>
+
+	<select id="findRecentHistory" resultType="com.ha.writerfilm.export.dto.ExportHistoryItem">
+		SELECT EXPORT_ID, FILE_TYPE, CREATED_AT
+		  FROM (SELECT EXPORT_ID, FILE_TYPE, CREATED_AT
+		          FROM EXPORT_HISTORY
+		         WHERE NOVEL_ID = #{novelId}
+		         ORDER BY CREATED_AT DESC, EXPORT_ID DESC)
+		 WHERE ROWNUM &lt;= #{limit}
 	</select>
 </mapper>

@@ -5,6 +5,7 @@ import { AlertTriangle, ClipboardList, Download, Focus, History, PanelLeftOpen, 
 import { chapterApi, type ChapterDetail, type ChapterSaveResult, type ChapterSummary } from '../../api/chapters';
 import { errorMessage } from '../../api/client';
 import { versionApi, versionErrorText, type VersionSummary } from '../../api/versions';
+import { editorTextStyle, useEditorSettings } from '../../lib/editorSettings';
 import { num, shortDateTime } from '../../lib/format';
 import ExportModal from '../export/ExportModal';
 import MobilePreviewPanel from '../preview/MobilePreviewPanel';
@@ -50,6 +51,8 @@ export default function ChapterWorkspace({
   const [focusOn, setFocusOn] = useState(focusModeStorage.get);
   /** 오른쪽 보조 패널: 한 번에 하나만 연다 (버전 기록은 전체 화면 패널이라 별도) */
   const [sidePanel, setSidePanel] = useState<'storyboard' | 'preview' | null>(null);
+  /** 환경 설정 > 에디터 설정 (글꼴·글자 크기·줄 간격·본문 폭). 계정 화면에서 바꾸면 바로 반영된다 */
+  const { settings: editorSettings } = useEditorSettings();
 
   const editor = useEditor({
     extensions: [
@@ -59,7 +62,8 @@ export default function ChapterWorkspace({
     content: initial.content,
     editorProps: {
       attributes: {
-        class: 'tiptap font-serif text-[16px] leading-[1.85] focus:outline-none',
+        // 글꼴·크기·줄 간격은 본문 영역(editorTextStyle)에서 상속한다
+        class: 'tiptap focus:outline-none',
         spellcheck: 'false',
         'aria-label': '원고 본문',
       },
@@ -408,7 +412,9 @@ export default function ChapterWorkspace({
       <div className="flex-1 flex min-h-0">
         {/* 원고 용지 */}
         <div className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-6 flex justify-center">
-          <div className="w-full max-w-[740px] bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-card flex flex-col min-h-[540px] h-fit">
+          <div
+            style={{ maxWidth: `${editorSettings.editorWidth}px` }}
+            className="w-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-card flex flex-col min-h-[540px] h-fit">
             <div className="px-5 sm:px-10 pt-6 sm:pt-7 pb-4 border-b border-slate-100 dark:border-slate-800">
               {novelTitle && <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate mb-1">{novelTitle}</p>}
               <div className="flex items-center gap-2">
@@ -417,9 +423,13 @@ export default function ChapterWorkspace({
               </div>
             </div>
 
-            <div className="relative flex-1 px-5 sm:px-10 py-6" onClick={() => editor?.commands.focus()}>
+            <div
+              className="writer-editor relative flex-1 px-5 sm:px-10 py-6"
+              style={editorTextStyle(editorSettings)}
+              onClick={() => editor?.commands.focus()}
+            >
               {isEmpty && (
-                <p className="absolute left-5 sm:left-10 top-6 font-serif text-[16px] text-slate-300 dark:text-slate-600 pointer-events-none select-none">
+                <p className="absolute left-5 sm:left-10 top-6 text-slate-300 dark:text-slate-600 pointer-events-none select-none">
                   여기에 원고를 써 보세요. 입력을 멈추면 자동으로 저장됩니다.
                 </p>
               )}

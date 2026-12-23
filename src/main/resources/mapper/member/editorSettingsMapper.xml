@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.member.editor.EditorSettingsMapper">
+
+	<!-- v4.6 Q7: 에디터·자동 저장 설정 (기기 간 동기화) -->
+	<select id="findByMemberId" resultType="com.ha.writerfilm.member.editor.EditorSettings">
+		SELECT EDITOR_FONT_FAMILY AS FONT_FAMILY,
+		       EDITOR_FONT_SIZE   AS FONT_SIZE,
+		       EDITOR_LINE_HEIGHT AS LINE_HEIGHT,
+		       EDITOR_WIDTH       AS EDITOR_WIDTH,
+		       AUTOSAVE_DELAY_MS  AS AUTOSAVE_DELAY_MS
+		  FROM MEMBER
+		 WHERE MEMBER_ID = #{memberId}
+	</select>
+
+	<update id="update">
+		UPDATE MEMBER
+		   SET EDITOR_FONT_FAMILY = #{fontFamily},
+		       EDITOR_FONT_SIZE = #{fontSize},
+		       EDITOR_LINE_HEIGHT = #{lineHeight},
+		       EDITOR_WIDTH = #{editorWidth},
+		       AUTOSAVE_DELAY_MS = #{autosaveDelayMs}
+		 WHERE MEMBER_ID = #{memberId}
+	</update>
+</mapper>

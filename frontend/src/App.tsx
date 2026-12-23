@@ -18,6 +18,11 @@ const StoryboardPage = lazy(() => import('./pages/StoryboardPage'));
 const CharactersPage = lazy(() => import('./pages/CharactersPage'));
 const WorldPage = lazy(() => import('./pages/WorldPage'));
 
+// 4단계 화면 (v4.6)
+const PublishersPage = lazy(() => import('./pages/PublishersPage'));
+const MailsPage = lazy(() => import('./pages/MailsPage'));
+const SettlementsPage = lazy(() => import('./pages/SettlementsPage'));
+
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<div className="p-6 text-sm text-slate-400">불러오는 중…</div>}>{children}</Suspense>;
 }
@@ -55,6 +60,9 @@ export default function App() {
           <Route path="storyboard" element={<Lazy><StoryboardPage /></Lazy>} />
           <Route path="characters" element={<Lazy><CharactersPage /></Lazy>} />
           <Route path="world" element={<Lazy><WorldPage /></Lazy>} />
+          <Route path="publishers" element={<Lazy><PublishersPage /></Lazy>} />
+          <Route path="mails" element={<Lazy><MailsPage /></Lazy>} />
+          <Route path="settlements" element={<Lazy><SettlementsPage /></Lazy>} />
           <Route path="calendar" element={<CalendarPage />} />
           <Route path="stats" element={<StatsPage />} />
           <Route path="account" element={<AccountPage />} />

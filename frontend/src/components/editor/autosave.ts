@@ -21,7 +21,11 @@ export interface SessionListener {
   conflict(conflict: ChapterConflict): void;
 }
 
-const DEBOUNCE_MS = 1500;
+/** 자동 저장 대기 시간 기본값 (환경 설정 > 자동 저장 설정의 기본값과 같음) */
+export const DEFAULT_DEBOUNCE_MS = 1500;
+/** 설정 값이 비정상이어도 이 범위 안에서만 쓴다 (서버 검증 범위와 같음) */
+const MIN_DEBOUNCE_MS = 500;
+const MAX_DEBOUNCE_MS = 10000;
 const RETRY_BASE_MS = 2000;
 const RETRY_MAX_MS = 60000;
 /** 화면을 떠난 뒤(분리된 세션)에는 재시도 횟수를 제한한다. 원고는 로컬 임시 저장에 남는다. */
@@ -53,7 +57,7 @@ export async function settleChapter(chapterId: number): Promise<void> {
 
 /**
  * 한 회차의 자동 저장 세션 (설계서 5.2).
- * - 입력이 멈추고 1.5초 뒤 저장, 동시에 한 요청만 보내고 그동안의 변경은 최신 내용 하나로 묶는다.
+ * - 입력이 멈추고 대기 시간(기본 1.5초, 환경 설정에서 0.5~10초) 뒤 저장, 동시에 한 요청만 보내고 그동안의 변경은 최신 내용 하나로 묶는다.
  * - baseUpdatedAt은 서버에서 받은 문자열을 그대로 보낸다.
  * - 409면 자동 저장을 멈추고 충돌을 알린다. 네트워크 오류면 로컬에 임시 저장하고 지수 백오프로 재시도한다.
  * 회차를 바꾸면 detach()로 남은 변경을 보낸 뒤 화면과 분리된다.
@@ -81,6 +85,8 @@ export class AutosaveSession {
   private readonly chapterId: number;
   private readonly getContent: () => string;
   private listener: SessionListener;
+  /** 입력이 멈춘 뒤 저장까지 대기 시간(ms). 입력마다 다시 읽으므로 설정을 바꾸면 다음 입력부터 적용된다 */
+  private readonly getDelay: () => number;
 
   constructor(
     chapterId: number,
@@ -88,12 +94,14 @@ export class AutosaveSession {
     lastSavedContent: string,
     getContent: () => string,
     listener: SessionListener,
+    getDelay: () => number = () => DEFAULT_DEBOUNCE_MS,
   ) {
     this.chapterId = chapterId;
     this.base = baseUpdatedAt;
     this.lastSaved = lastSavedContent;
     this.getContent = getContent;
     this.listener = listener;
+    this.getDelay = getDelay;
     const prev = registry.get(chapterId);
     // 새 세션은 열 때 서버 본문 또는 임시 저장을 이미 읽었으므로 이전 세션은 임시 저장을 건드리지 않고 멈춘다
     if (prev && prev !== this) prev.stop();
@@ -158,7 +166,7 @@ export class AutosaveSession {
       // 재시도 대기 중이면 최신 내용을 임시 저장에 반영
       if (this.failure && this.pending !== null) draftStorage.save(this.chapterId, this.pending, this.base);
       this.kick();
-    }, DEBOUNCE_MS);
+    }, this.debounceDelay());
     this.refresh();
   }
 
@@ -258,6 +266,13 @@ export class AutosaveSession {
     this.flush();
     this.detached = true;
     this.listener = { status: noop, conflict: noop, saved: this.listener.saved };
+  }
+
+  /** 설정 값을 매번 읽어 범위 안으로 맞춘다 (이미 걸린 타이머·진행 중인 저장에는 영향 없음) */
+  private debounceDelay(): number {
+    const v = Number(this.getDelay());
+    if (!Number.isFinite(v)) return DEFAULT_DEBOUNCE_MS;
+    return Math.min(MAX_DEBOUNCE_MS, Math.max(MIN_DEBOUNCE_MS, v));
   }
 
   private latestLocal(): string {

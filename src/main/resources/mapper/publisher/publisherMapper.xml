@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.publisher.PublisherMapper">
+
+	<select id="findByMember" resultType="com.ha.writerfilm.publisher.PublisherRow">
+		SELECT P.PUBLISHER_ID, P.MEMBER_ID, P.PUBLISHER_NAME, P.EMAIL,
+		       (SELECT COUNT(*) FROM PUBLISHER_MAIL M WHERE M.PUBLISHER_ID = P.PUBLISHER_ID) AS MAIL_COUNT
+		  FROM PUBLISHER P
+		 WHERE P.MEMBER_ID = #{memberId}
+		 ORDER BY UPPER(P.PUBLISHER_NAME), P.PUBLISHER_ID
+	</select>
+
+	<select id="findOne" resultType="com.ha.writerfilm.publisher.PublisherRow">
+		SELECT P.PUBLISHER_ID, P.MEMBER_ID, P.PUBLISHER_NAME, P.EMAIL,
+		       (SELECT COUNT(*) FROM PUBLISHER_MAIL M WHERE M.PUBLISHER_ID = P.PUBLISHER_ID) AS MAIL_COUNT
+		  FROM PUBLISHER P
+		 WHERE P.PUBLISHER_ID = #{publisherId}
+		   AND P.MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="lockPublisher" resultType="long">
+		SELECT PUBLISHER_ID FROM PUBLISHER
+		 WHERE PUBLISHER_ID = #{publisherId} AND MEMBER_ID = #{memberId}
+		   FOR UPDATE
+	</select>
+
+	<!-- UX_PUBLISHER_NAME (MEMBER_ID, UPPER(TRIM(PUBLISHER_NAME)))와 같은 식이라 인덱스를 탄다 -->
+	<select id="countByName" resultType="int">
+		SELECT COUNT(*)
+		  FROM PUBLISHER
+		 WHERE MEMBER_ID = #{memberId}
+		   AND UPPER(TRIM(PUBLISHER_NAME)) = #{nameKey}
+		<if test="excludeId != null">
+		   AND PUBLISHER_ID &lt;&gt; #{excludeId}
+		</if>
+	</select>
+
+	<insert id="insert" parameterType="com.ha.writerfilm.publisher.PublisherRow">
+		<selectKey keyProperty="publisherId" resultType="long" order="BEFORE">
+			SELECT SEQ_PUBLISHER_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO PUBLISHER (PUBLISHER_ID, MEMBER_ID, PUBLISHER_NAME, EMAIL)
+		VALUES (#{publisherId}, #{memberId}, #{publisherName}, #{email})
+	</insert>
+
+	<update id="update" parameterType="com.ha.writerfilm.publisher.PublisherRow">
+		UPDATE PUBLISHER
+		   SET PUBLISHER_NAME = #{publisherName},
+		       EMAIL = #{email}
+		 WHERE PUBLISHER_ID = #{publisherId}
+		   AND MEMBER_ID = #{memberId}
+	</update>
+
+	<!-- 메일 기록(PUBLISHER_MAIL)과 첨부 파일 메타데이터는 FK ON DELETE CASCADE로 함께 삭제된다 -->
+	<delete id="delete">
+		DELETE FROM PUBLISHER WHERE PUBLISHER_ID = #{publisherId} AND MEMBER_ID = #{memberId}
+	</delete>
+
+	<select id="countContracts" resultType="int">
+		SELECT COUNT(*) FROM PUBLISHER_CONTRACT WHERE PUBLISHER_ID = #{publisherId}
+	</select>
+
+	<select id="countMails" resultType="int">
+		SELECT COUNT(*) FROM PUBLISHER_MAIL WHERE PUBLISHER_ID = #{publisherId}
+	</select>
+
+	<select id="findFileKeys" resultType="string">
+		SELECT F.STORED_FILE_KEY
+		  FROM PUBLISHER_MAIL_FILE F
+		  JOIN PUBLISHER_MAIL M ON M.MAIL_ID = F.MAIL_ID
+		 WHERE M.PUBLISHER_ID = #{publisherId}
+	</select>
+</mapper>

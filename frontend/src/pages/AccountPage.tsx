@@ -9,6 +9,9 @@ import { useAuth } from '../auth/AuthContext';
 import { useNovels } from '../auth/NovelContext';
 import Field, { FormAlert } from '../components/auth/Field';
 import PresetSettingsCard from '../components/preview/PresetSettingsCard';
+import AutosaveSettingsCard from '../components/account/AutosaveSettingsCard';
+import BackupRestoreCard from '../components/account/BackupRestoreCard';
+import EditorSettingsCard from '../components/account/EditorSettingsCard';
 import { PEN_NAME_MAX, validatePassword, validatePenName } from '../components/auth/validation';
 
 const primaryBtn =
@@ -122,7 +125,13 @@ export default function AccountPage() {
 
       <WritingSettingsCard />
 
+      <EditorSettingsCard />
+
+      <AutosaveSettingsCard />
+
       <PresetSettingsCard />
+
+      <BackupRestoreCard />
 
       <Card icon={KeyRound} title="비밀번호 변경" desc="새 비밀번호는 8자 이상이어야 합니다.">
         <form onSubmit={changePassword} className="space-y-3" noValidate>

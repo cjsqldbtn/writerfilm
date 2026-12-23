@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ha.writerfilm.settlement.SettlementMapper">
+
+	<!-- 회원 범위: 계약의 출판사와 작품이 모두 회원 것 -->
+	<sql id="settlementFrom">
+		  FROM SETTLEMENT s
+		  JOIN PUBLISHER_CONTRACT c ON c.CONTRACT_ID = s.CONTRACT_ID
+		  JOIN PUBLISHER p ON p.PUBLISHER_ID = c.PUBLISHER_ID AND p.MEMBER_ID = #{memberId}
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.MEMBER_ID = #{memberId}
+	</sql>
+
+	<sql id="settlementColumns">
+		s.SETTLEMENT_ID, s.CONTRACT_ID, s.SETTLEMENT_MONTH, s.GROSS_AMOUNT, s.DEDUCTION_AMOUNT, s.NET_AMOUNT,
+		s.PAYMENT_STATUS, s.PAYMENT_DUE_DATE, s.PAID_DATE, s.MEMO,
+		p.PUBLISHER_ID, p.PUBLISHER_NAME, n.NOVEL_ID, n.TITLE AS NOVEL_TITLE, n.IS_DELETED AS NOVEL_DELETED,
+		c.ROYALTY_RATE, c.CONTRACT_STATUS
+	</sql>
+
+	<sql id="contractColumns">
+		c.CONTRACT_ID, p.PUBLISHER_ID, p.PUBLISHER_NAME, n.NOVEL_ID, n.TITLE AS NOVEL_TITLE,
+		c.ROYALTY_RATE, c.CONTRACT_STATUS, c.CONTRACT_DATE
+	</sql>
+
+	<sql id="contractFrom">
+		  FROM PUBLISHER_CONTRACT c
+		  JOIN PUBLISHER p ON p.PUBLISHER_ID = c.PUBLISHER_ID AND p.MEMBER_ID = #{memberId}
+		  JOIN NOVEL n ON n.NOVEL_ID = c.NOVEL_ID AND n.MEMBER_ID = #{memberId} AND n.IS_DELETED = 0
+	</sql>
+
+	<!-- 유효(ACTIVE) 계약을 먼저, 그다음 출판사명·작품명·최근 계약 순 -->
+	<select id="findContractOptions" resultType="com.ha.writerfilm.settlement.dto.ContractOptionDto">
+		SELECT <include refid="contractColumns"/>
+		<include refid="contractFrom"/>
+		 ORDER BY CASE c.CONTRACT_STATUS WHEN 'ACTIVE' THEN 0 WHEN 'NEGOTIATING' THEN 1 WHEN 'ENDED' THEN 2 ELSE 3 END,
+		          p.PUBLISHER_NAME, n.TITLE, c.CONTRACT_DATE DESC, c.CONTRACT_ID DESC
+	</select>
+
+	<select id="findContract" resultType="com.ha.writerfilm.settlement.dto.ContractOptionDto">
+		SELECT <include refid="contractColumns"/>
+		<include refid="contractFrom"/>
+		 WHERE c.CONTRACT_ID = #{contractId}
+	</select>
+
+	<select id="findList" resultType="com.ha.writerfilm.settlement.SettlementRow">
+		SELECT <include refid="settlementColumns"/>
+		<include refid="settlementFrom"/>
+		<where>
+			<if test="f.monthKey != null">
+				s.SETTLEMENT_MONTH = #{f.monthKey}
+			</if>
+			<if test="f.yearPrefix != null">
+				AND s.SETTLEMENT_MONTH LIKE #{f.yearPrefix} || '%'
+			</if>
+			<if test="f.publisherId != null">
+				AND p.PUBLISHER_ID = #{f.publisherId}
+			</if>
+			<if test="f.novelId != null">
+				AND n.NOVEL_ID = #{f.novelId}
+			</if>
+			<if test="f.status != null">
+				AND s.PAYMENT_STATUS = #{f.status}
+			</if>
+		</where>
+		 ORDER BY s.SETTLEMENT_MONTH DESC, p.PUBLISHER_NAME, n.TITLE, s.SETTLEMENT_ID
+	</select>
+
+	<select id="findOne" resultType="com.ha.writerfilm.settlement.SettlementRow">
+		SELECT <include refid="settlementColumns"/>
+		<include refid="settlementFrom"/>
+		 WHERE s.SETTLEMENT_ID = #{settlementId}
+	</select>
+
+	<select id="findPendingDue" resultType="com.ha.writerfilm.settlement.SettlementRow">
+		SELECT <include refid="settlementColumns"/>
+		<include refid="settlementFrom"/>
+		 WHERE s.PAYMENT_STATUS = 'PENDING'
+		   AND s.PAYMENT_DUE_DATE IS NOT NULL
+		   AND s.PAYMENT_DUE_DATE &lt;= #{until,jdbcType=DATE}
+		 ORDER BY s.PAYMENT_DUE_DATE, s.SETTLEMENT_MONTH, s.SETTLEMENT_ID
+	</select>
+
+	<select id="countDuplicate" resultType="int">
+		SELECT COUNT(*)
+		  FROM SETTLEMENT
+		 WHERE CONTRACT_ID = #{contractId}
+		   AND SETTLEMENT_MONTH = #{settlementMonth}
+		<if test="excludeId != null">
+		   AND SETTLEMENT_ID &lt;&gt; #{excludeId}
+		</if>
+	</select>
+
+	<insert id="insert" parameterType="com.ha.writerfilm.settlement.SettlementRow">
+		<selectKey keyProperty="settlementId" resultType="long" order="BEFORE">
+			SELECT SEQ_SETTLEMENT_ID.NEXTVAL FROM DUAL
+		</selectKey>
+		INSERT INTO SETTLEMENT (
+		       SETTLEMENT_ID, CONTRACT_ID, SETTLEMENT_MONTH, GROSS_AMOUNT, DEDUCTION_AMOUNT, NET_AMOUNT,
+		       PAYMENT_STATUS, PAYMENT_DUE_DATE, PAID_DATE, MEMO)
+		VALUES (
+		       #{settlementId}, #{contractId}, #{settlementMonth}, #{grossAmount}, #{deductionAmount}, #{netAmount},
+		       #{paymentStatus}, #{paymentDueDate,jdbcType=DATE}, #{paidDate,jdbcType=DATE}, #{memo,jdbcType=VARCHAR})
+	</insert>
+
+	<update id="update" parameterType="com.ha.writerfilm.settlement.SettlementRow">
+		UPDATE SETTLEMENT
+		   SET CONTRACT_ID = #{contractId},
+		       SETTLEMENT_MONTH = #{settlementMonth},
+		       GROSS_AMOUNT = #{grossAmount},
+		       DEDUCTION_AMOUNT = #{deductionAmount},
+		       NET_AMOUNT = #{netAmount},
+		       PAYMENT_STATUS = #{paymentStatus},
+		       PAYMENT_DUE_DATE = #{paymentDueDate,jdbcType=DATE},
+		       PAID_DATE = #{paidDate,jdbcType=DATE},
+		       MEMO = #{memo,jdbcType=VARCHAR}
+		 WHERE SETTLEMENT_ID = #{settlementId}
+	</update>
+
+	<update id="updatePaymentStatus">
+		UPDATE SETTLEMENT
+		   SET PAYMENT_STATUS = #{paymentStatus},
+		       PAID_DATE = #{paidDate,jdbcType=DATE}
+		 WHERE SETTLEMENT_ID = #{settlementId}
+	</update>
+
+	<delete id="delete">
+		DELETE FROM SETTLEMENT WHERE SETTLEMENT_ID = #{settlementId}
+	</delete>
+</mapper>

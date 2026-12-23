@@ -15,4 +15,10 @@ public class ExportChapter {
     private Integer chapterNo;
     private String title;
     private String content;
+    /** 본문 HTML 글자 수 (목록 조회 시에만 채움). DOCX/PDF 크기 제한 검사에 쓴다 */
+    private Long contentLength;
+
+    public ExportChapter(Long chapterId, Integer chapterNo, String title, String content) {
+        this(chapterId, chapterNo, title, content, null);
+    }
 }

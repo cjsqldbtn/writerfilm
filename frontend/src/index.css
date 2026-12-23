@@ -20,7 +20,7 @@ body {
 
 /* TipTap 에디터 본문 */
 .tiptap { outline: none; min-height: 60vh; }
-.tiptap p { margin: 0 0 0.9em; line-height: 1.9; }
+.tiptap p { margin: 0 0 0.9em; line-height: var(--editor-line-height, 1.9); }
 .tiptap h1 { font-size: 1.5rem; font-weight: 700; margin: 1em 0 0.5em; }
 .tiptap h2 { font-size: 1.25rem; font-weight: 700; margin: 1em 0 0.5em; }
 .tiptap h3 { font-size: 1.1rem; font-weight: 700; margin: 1em 0 0.5em; }
@@ -28,6 +28,13 @@ body {
 .tiptap ul { list-style: disc; padding-left: 1.5em; }
 .tiptap ol { list-style: decimal; padding-left: 1.5em; }
 .tiptap hr { border-color: #e2e8f0; margin: 1.5em 0; }
+
+/* 집필 에디터 (환경 설정 > 에디터 설정): ChapterWorkspace가 본문 영역에 글꼴·크기·줄 간격과 CSS 변수를 넣는다.
+   제목은 본문 글자 크기에 비례하도록 em 단위 (16px 기준 기존 크기와 같음). 버전 비교 등 다른 .tiptap은 기존 값 그대로 */
+.writer-editor .tiptap { font-family: var(--editor-font-family, inherit); font-size: var(--editor-font-size, 16px); line-height: var(--editor-line-height, 1.9); }
+.writer-editor .tiptap h1 { font-size: 1.5em; }
+.writer-editor .tiptap h2 { font-size: 1.25em; }
+.writer-editor .tiptap h3 { font-size: 1.1em; }
 
 /* 집중 모드 (설계서 5.12): 커서가 있는 문단만 선명하게, 나머지는 흐리게 */
 .tiptap.focus-mode > * { opacity: 0.28; filter: blur(1.2px); transition: opacity 0.2s ease, filter 0.2s ease; }

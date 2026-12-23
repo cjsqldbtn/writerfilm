@@ -3,6 +3,9 @@ import { api, type ApiErrorBody } from './client';
 
 export type ExportFormat = 'TXT' | 'DOCX' | 'PDF';
 
+/** SANS: DOCX 맑은 고딕 / PDF Noto Sans KR. SERIF: DOCX 바탕 (PDF는 임베드 가능한 글꼴이 Noto Sans KR뿐이라 고딕으로 만든다) */
+export type ExportFontFamily = 'SANS' | 'SERIF';
+
 /** 백엔드 ExportRequest (POST /api/novels/{novelId}/export). 생략한 값은 서버 기본값을 쓴다. */
 export interface ExportOptions {
   format: ExportFormat;
@@ -14,8 +17,35 @@ export interface ExportOptions {
   includeTitles?: boolean;
   /** {novel} {title} {no} {no2} {no3} {no4} */
   fileNamePattern?: string;
-  /** UTF-8 BOM (기본 true, Windows 메모장 호환) */
+  /** UTF-8 BOM (기본 true, Windows 메모장 호환). TXT 전용 */
   bom?: boolean;
+  // ---- DOCX/PDF 조판 옵션 (TXT는 서버가 무시). 범위를 벗어나면 400 ----
+  fontFamily?: ExportFontFamily;
+  /** pt, 8~20 (기본 11, 0.5pt 단위) */
+  fontSize?: number;
+  /** 배수, 1.0~3.0 (기본 1.6) */
+  lineSpacing?: number;
+  /** 네 방향 공통 여백 mm, 5~50 (기본 20) */
+  margin?: number;
+  marginTop?: number;
+  marginBottom?: number;
+  marginLeft?: number;
+  marginRight?: number;
+}
+
+/** 서버 ExportTypography와 같은 범위/기본값 */
+export const TYPOGRAPHY_LIMITS = {
+  fontSize: { min: 8, max: 20, step: 0.5, default: 11 },
+  lineSpacing: { min: 1, max: 3, step: 0.1, default: 1.6 },
+  margin: { min: 5, max: 50, step: 1, default: 20 },
+} as const;
+
+/** GET /api/novels/{novelId}/exports 한 건 */
+export interface ExportHistoryItem {
+  exportId: number;
+  fileType: ExportFormat;
+  /** ISO 일시 */
+  createdAt: string;
 }
 
 export const DEFAULT_SPLIT_PATTERN = '{no3}_{title}';
@@ -68,7 +98,7 @@ export const exportApi = {
   download: async (novelId: number, options: ExportOptions): Promise<string> => {
     try {
       const res = await api.post<Blob>(`/novels/${novelId}/export`, options, { responseType: 'blob' });
-      const fallback = options.splitFiles ? 'manuscript.zip' : 'manuscript.txt';
+      const fallback = options.splitFiles ? 'manuscript.zip' : `manuscript.${options.format.toLowerCase()}`;
       const fileName = fileNameFromDisposition(res.headers['content-disposition'] as string | undefined) ?? fallback;
       triggerDownload(res.data, fileName);
       return fileName;
@@ -76,4 +106,6 @@ export const exportApi = {
       return unwrapBlobError(error);
     }
   },
+  /** 최근 내보내기 이력 (최신순 최대 20건) */
+  history: (novelId: number) => api.get<ExportHistoryItem[]>(`/novels/${novelId}/exports`).then((r) => r.data),
 };

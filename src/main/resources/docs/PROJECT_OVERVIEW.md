@@ -1,6 +1,6 @@
 # PROJECT_OVERVIEW — 웹소설 통합 집필 관리 시스템 (writerfilm)
 
-> 최종 갱신: 2026-12-22 · 기준 문서: 설계서 v4.5, `테이블 sql.txt`, `DB변경_v4.2.sql` ~ `DB변경_v4.5.sql`
+> 최종 갱신: 2026-12-22 · 기준 문서: 설계서 v4.6, `테이블 sql.txt`, `DB변경_v4.2.sql` ~ `DB변경_v4.6.sql`
 
 개인 웹소설 작가 한 명이 여러 기기에서 작품 기획, 집필, 일정, 통계를 관리하는 웹 프로그램입니다(설계서 1장).
 현재 저장소에는 **1단계 MVP**(백엔드 API + React 화면)와 v4.2 보완(사용자 설정, 작품 소프트 삭제, 과거 일정 스냅샷, 주말 제외, 기간 휴식 일괄 삭제, 월·연 집계)이 구현되어 있습니다.
@@ -17,6 +17,7 @@
 | Persistence | MyBatis (mybatis-spring-boot-starter 4.0.0) | Mapper 인터페이스 + XML |
 | Database | Oracle Database 11g / ojdbc6 11.2.0.4 | 시퀀스 PK, `ROWNUM` 페이징, `OFFSET/FETCH`와 IDENTITY 사용 안 함 |
 | 인증 | Spring Security + JWT (jjwt 0.12.6) + BCrypt | STATELESS |
+| 문서 출력 | Apache POI 6.0.1(poi-ooxml), OpenHTMLtoPDF 1.3.2(PDFBox 3) | v4.6: 정산 XLSX, 원고 DOCX/PDF. PDF 글꼴은 `resources/fonts/` Noto Sans KR 보통·굵게(OFL) |
 | 기타 | Lombok, Thymeleaf(의존성만 있고 미사용) | |
 | Frontend | React 19 + TypeScript + Vite 8 | 설계서 2.1. Node는 fnm으로 관리(v26) |
 | UI | Tailwind CSS v4, lucide-react | v3.html 목업과 같은 디자인 체계, 다크 모드 |
@@ -54,7 +55,11 @@ writerfilm/
     │   ├── character/                캐릭터, 작품별 추가 항목(유형별 값 검증), 캐릭터 시트 양식
     │   ├── world/                    세계관 설정, 카테고리·키워드 검색, 설정 간 관계
     │   ├── preset/                   모바일 미리보기 플랫폼 프리셋 (PresetRules 검증, 기본 프리셋 자동 생성)
-    │   ├── export/                   원고 내보내기: HtmlToTextConverter, TXT 작성기(ManuscriptWriter), ZIP 묶기
+    │   ├── export/                   원고 내보내기: RichText(HTML 해석), TXT·DOCX·PDF 작성기(ManuscriptWriter), ZIP 묶기, 내보내기 이력
+    │   ├── publisher/                출판사(회원별)·출판 계약, 계약 라벨·필터 (v4.6)
+    │   ├── mail/                     메일 정리함, 첨부 파일 저장소(MailFileStorage)·검사(MailFilePolicy) (v4.6)
+    │   ├── settlement/               정산 CRUD, 연간 요약(SettlementSummaryCalculator), 엑셀 작성(SettlementXlsxWriter) (v4.6)
+    │   ├── backup/                   JSON 전체 백업, 미리 보기, 추가 복원(BackupPlanner: 검증·ID 다시 매기기) (v4.6)
     │   ├── goal/                     D-Day, 일일 목표 (GoalCalculator)
     │   └── dashboard/                대시보드 집계
     │       └── habit/                집필 잔디, 스트릭 (StreakCalculator, HabitRestDays)
@@ -88,15 +93,20 @@ frontend/
     │   ├── WorldPage              세계관 시트 (/world)
     │   ├── CalendarPage           집필 일정 달력 & 휴식일
     │   ├── StatsPage              일별·작품별 집필 통계, 잔디
-    │   └── AccountPage            계정 정보, 집필 목표 및 스트릭 기준(사용자 설정)
+    │   ├── PublishersPage         출판사 · 계약 (/publishers, v4.6)
+    │   ├── MailsPage              메일 정리함 (/mails, v4.6)
+    │   ├── SettlementsPage        정산 관리 (/settlements, v4.6)
+    │   └── AccountPage            계정 정보, 집필 목표, 에디터·자동 저장 설정, 프리셋, 백업 및 복원
     ├── components/<화면>/         화면별 컴포넌트
     │   ├── editor/autosave.ts     자동 저장 세션 (디바운스, 동시 요청 1건, 충돌, 오프라인 임시 저장)
     │   ├── editor/focusMode.ts    집중 모드 TipTap 확장 (커서 문단 강조, 나머지 흐림)
     │   ├── editor/StoryboardLinksPanel.tsx  에디터 옆 '연결된 스토리보드 항목'
     │   ├── preview/               모바일 미리보기 패널, 프리셋 편집·관리 카드
-    │   └── export/ExportModal.tsx 원고 내보내기 창 (회차 선택, 파일 분리, 파일명 규칙)
+    │   ├── export/ExportModal.tsx 원고 내보내기 창 (TXT/DOCX/PDF, 회차 선택, 글꼴·여백, 최근 이력)
+    │   ├── publisher/, mail/, settlement/, account/  v4.6 화면 컴포넌트
     ├── components/common/DragHandle.tsx  드래그 손잡이 (클릭 시 위/아래 이동 메뉴, Alt+화살표)
     ├── lib/dnd.ts                 드래그 앤 드롭 정렬 훅 useDragSort (새 의존성 없이 HTML5 DnD)
+    ├── lib/editorSettings.ts      에디터 설정 캐시와 훅 (v4.6)
     └── lib/format.ts              숫자, 날짜, D-Day 표기
 ```
 
@@ -145,7 +155,12 @@ frontend/
 | 세계관 | `GET/POST /api/novels/{novelId}/world-settings?category&keyword`, `GET /api/novels/{novelId}/world-categories` | 목록·검색, 사용 중 카테고리 |
 | | `GET/PUT/DELETE /api/world-settings/{id}`, `POST /api/world-settings/{id}/relations`, `DELETE /api/world-relations/{id}` | 상세, 관계 |
 | 미리보기 프리셋 | `GET/POST /api/preview-presets`, `PUT/DELETE /api/preview-presets/{id}`, `PUT .../{id}/default` | 회원별 플랫폼 프리셋. 없으면 첫 조회 때 기본 5개 생성 |
-| 내보내기 | `POST /api/novels/{novelId}/export` | TXT 단일 파일 또는 회차별 ZIP (format, chapterIds, splitFiles, includeTitles, fileNamePattern, bom) |
+| 내보내기 | `POST /api/novels/{novelId}/export`, `GET /api/novels/{novelId}/exports` | TXT·DOCX·PDF 단일 파일 또는 회차별 ZIP (format, chapterIds, splitFiles, includeTitles, fileNamePattern, bom, fontFamily, fontSize, lineSpacing, margin*). 최근 이력 20건 |
+| 출판사·계약 | `GET/POST /api/publishers?novelId&contractFilter`, `PUT/DELETE /api/publishers/{id}`, `GET/POST /api/contracts`, `PUT/DELETE /api/contracts/{id}` | 회원별 출판사, 계약 라벨. 계약 있는 출판사·정산 있는 계약 삭제는 409 |
+| 메일 정리함 | `GET/POST /api/mails`, `GET/PUT/DELETE /api/mails/{id}`, `PATCH /api/mails/{id}/status`, `POST /api/mails/{id}/files`, `GET/DELETE /api/mail-files/{fileId}` | 검색·필터·페이지, 처리 상태, 첨부 파일(멀티파트 `files`) |
+| 정산 | `GET/POST /api/settlements`, `PUT/DELETE /api/settlements/{id}`, `PUT .../{id}/payment-status`, `GET /api/settlements/summary?year`, `GET /api/settlements/export`, `GET /api/settlements/contract-options` | 정산 CRUD, 연간 요약, XLSX |
+| 에디터 설정 | `GET/PUT /api/members/me/editor-settings` | 글꼴·크기·줄 간격·폭·자동 저장 대기 시간 |
+| 백업 | `GET /api/backup`, `POST /api/backup/preview`, `POST /api/backup/restore?restoreSettings` | JSON 전체 백업, 미리 보기, 추가 복원 |
 | 목표 | `GET /api/novels/{novelId}/goal` | D-Day, 남은 집필 가능일, 일일 목표, 상태 |
 | 습관 | `GET /api/habit?from&to` | 잔디, 현재/최장 스트릭, 통계 |
 | 대시보드 | `GET /api/dashboard` | 요약, 작품 진행률, 마감 임박(지연 작품 우선 `important`, `todayRestDay`), 오늘 목표, 습관, 읽기 전용 캘린더, 최근 작업 |
@@ -169,13 +184,13 @@ npm run typecheck                     # tsc 타입 검사
 npm run build                         # dist/ 생성
 ```
 
-DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql` → `v4.3` → `v4.4` → `v4.5` 순서로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
+DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql` → `v4.3` → `v4.4` → `v4.5` → `v4.6` 순서로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
 
 ## 6. 관련 문서
 
-- `웹소설_통합_집필_관리_시스템_설계서_v4.5.md`: 기능 요구사항 (13장에 버전별 변경 요약)
+- `웹소설_통합_집필_관리_시스템_설계서_v4.6.md`: 기능 요구사항 (13장에 버전별 변경 요약)
 - `테이블 sql.txt`: Oracle 전체 DDL (스키마 기준, 한글 ERD 정의서는 v4.2부터 관리하지 않음)
-- `DB변경_v4.2.sql` ~ `DB변경_v4.5.sql`: v4.1 DB → v4.2 → v4.3 → v4.4 → v4.5 변경 SQL (순서대로 실행)
+- `DB변경_v4.2.sql` ~ `DB변경_v4.6.sql`: v4.1 DB → v4.2 → v4.3 → v4.4 → v4.5 → v4.6 변경 SQL (순서대로 실행)
 - `작업규칙.md`: DB 변경, 의존성 추가, 범위 외 기능은 보고하고 승인을 받음
 - `DEVELOPMENT_LOG.md`: 진행 이력과 결정 사항 · `TODO.md`: 남은 작업
 - `v3.html`: UI 목업 (NovelStudio Pro v3)

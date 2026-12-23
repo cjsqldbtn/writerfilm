@@ -10,22 +10,38 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ha.writerfilm.common.exception.ApiException;
 import com.ha.writerfilm.common.security.NovelAccessValidator;
 import com.ha.writerfilm.export.dto.ExportChapter;
+import com.ha.writerfilm.export.dto.ExportHistoryItem;
 import com.ha.writerfilm.export.dto.ExportRequest;
 
 /**
  * 원고를 파일로 만들어 응답에 바로 스트리밍한다. 서버에 파일을 저장하지 않는다.
- *
- * TODO EXPORT_HISTORY 기록: 테이블의 FILE_PATH(NOT NULL)는 저장된 파일 경로를 전제로 한다. 지금은 파일을 저장하지 않으므로
- * 기록하지 않는다. 내보내기 이력이 필요해지면 FILE_PATH 의미(다운로드 파일명 등)나 NULL 허용을 먼저 결정할 것.
+ * 파일을 다 쓰면 EXPORT_HISTORY에 한 건 기록한다 (FILE_PATH는 NULL, DB변경_v4.6 Q6).
  */
 @Service
 public class ExportServiceImpl implements ExportService {
+    private static final Logger log = LoggerFactory.getLogger(ExportServiceImpl.class);
+
+    /**
+     * DOCX 문서 하나에 넣을 수 있는 본문 HTML 최대 글자 수. 문서 전체를 메모리에서 만들기 때문에 둔 제한이다 (300만 자 ≈ 힙 150MB,
+     * 1초 미만). 한 파일이면 선택한 회차의 합계, 회차별 분리면 회차 하나 기준.
+     */
+    public static final long MAX_DOCX_CHARS = 3_000_000L;
+    /**
+     * PDF로 한 번에 내보낼 수 있는 본문 HTML 최대 글자 수 (선택한 회차 합계, 회차별 분리여도 합계). openhtmltopdf 조판이 초당 약 3만 자로
+     * 느려서(100만 자 ≈ 30~40초, CPU 한 개 점유) 요청 하나가 너무 오래 걸리지 않도록 둔 제한이다. 6천 자 회차 기준 약 160화.
+     */
+    public static final long MAX_PDF_CHARS = 1_000_000L;
+    /** 최근 내보내기 이력 조회 건수 */
+    public static final int HISTORY_LIMIT = 20;
+
     private final ExportMapper exportMapper;
     private final NovelAccessValidator novelAccessValidator;
     private final Map<ExportFormat, ManuscriptWriter> writers = new EnumMap<>(ExportFormat.class);
@@ -54,17 +70,54 @@ public class ExportServiceImpl implements ExportService {
         }
         List<ExportChapter> chapters = selectChapters(exportMapper.findChapters(novelId),
                 request == null ? null : request.getChapterIds());
+        if (options.format().usesTypography()) {
+            checkDocumentSize(options.format(), chapters, options.splitFiles());
+        }
         return new ExportPlan(novelId, novelTitle, chapters, options, writer,
                 ManuscriptPackager.downloadFileName(novelTitle, options, writer),
                 ManuscriptPackager.contentType(options, writer));
     }
 
+    /**
+     * 트랜잭션 없이 회차마다 본문을 읽는다 (조판에 시간이 걸리는 DOCX/PDF 동안 트랜잭션을 붙잡지 않도록). 다 쓴 뒤 이력을 기록하되,
+     * 파일은 이미 보냈으므로 이력 기록이 실패해도 내보내기는 실패로 돌리지 않는다.
+     */
     @Override
-    @Transactional(readOnly = true)
     public void write(ExportPlan plan, OutputStream out) throws IOException {
         ManuscriptPackager.write(plan.writer(), plan.novelTitle(), plan.chapters(),
                 header -> exportMapper.findChapterWithContent(plan.novelId(), header.getChapterId()),
                 plan.options(), out);
+        try {
+            exportMapper.insertHistory(plan.novelId(), plan.options().format().name());
+        } catch (RuntimeException e) {
+            log.warn("내보내기 이력 기록 실패 (novelId={}): {}", plan.novelId(), e.toString());
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ExportHistoryItem> recentHistory(Long memberId, Long novelId) {
+        novelAccessValidator.checkOwner(memberId, novelId);
+        return exportMapper.findRecentHistory(novelId, HISTORY_LIMIT);
+    }
+
+    /** DOCX/PDF 크기 제한 ({@link #MAX_DOCX_CHARS}, {@link #MAX_PDF_CHARS}). 넘으면 400 */
+    static void checkDocumentSize(ExportFormat format, List<ExportChapter> chapters, boolean splitFiles) {
+        long total = 0;
+        long largest = 0;
+        for (ExportChapter c : chapters) {
+            long len = c.getContentLength() == null ? 0 : c.getContentLength();
+            total += len;
+            largest = Math.max(largest, len);
+        }
+        if (format == ExportFormat.PDF && total > MAX_PDF_CHARS) {
+            throw ApiException.badRequest("선택한 회차가 너무 많아 PDF로 한 번에 만들 수 없습니다 (본문 " + MAX_PDF_CHARS / 10_000
+                    + "만 자 이하). 회차를 나눠 선택해 주세요.");
+        }
+        if (format == ExportFormat.DOCX && (splitFiles ? largest : total) > MAX_DOCX_CHARS) {
+            throw ApiException.badRequest(splitFiles ? "회차 본문이 너무 길어 DOCX로 만들 수 없습니다."
+                    : "선택한 회차가 너무 많아 한 파일로 만들 수 없습니다. 회차를 나눠 선택하거나 회차별 파일로 나눠 내보내 주세요.");
+        }
     }
 
     /**

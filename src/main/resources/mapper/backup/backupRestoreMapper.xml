@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+	백업 추가 복원 (설계서 9). 모든 항목을 새 ID로 추가하며 기존 데이터를 바꾸거나 지우지 않는다.
+	값이 없을 수 있는 파라미터는 jdbcType을 지정한다 (Oracle NULL 바인딩).
+-->
+<mapper namespace="com.ha.writerfilm.backup.BackupRestoreMapper">
+
+	<select id="lockMember" resultType="long">
+		SELECT MEMBER_ID FROM MEMBER WHERE MEMBER_ID = #{memberId} FOR UPDATE
+	</select>
+
+	<!-- sequence는 BackupSequence enum 이름만 들어온다 (서비스에서 검증) -->
+	<select id="nextId" resultType="long">
+		SELECT ${sequence}.NEXTVAL FROM DUAL
+	</select>
+
+	<select id="findTopNovelOrder" resultType="int">
+		SELECT NVL(MIN(DISPLAY_ORDER), 1) FROM NOVEL WHERE MEMBER_ID = #{memberId} AND IS_DELETED = 0
+	</select>
+
+	<select id="findPresetNameKeys" resultType="string">
+		SELECT UPPER(TRIM(PLATFORM_NAME)) FROM MOBILE_PREVIEW_PRESET WHERE MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="findTemplateNameKeys" resultType="string">
+		SELECT UPPER(TRIM(TEMPLATE_NAME)) FROM CHARACTER_SHEET_TEMPLATE WHERE MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="findPublisherKeys" resultType="com.ha.writerfilm.backup.PublisherKeyRow">
+		SELECT PUBLISHER_ID, PUBLISHER_NAME, UPPER(TRIM(PUBLISHER_NAME)) AS NAME_KEY
+		  FROM PUBLISHER
+		 WHERE MEMBER_ID = #{memberId}
+		 ORDER BY PUBLISHER_ID
+	</select>
+
+	<!-- ===== 프리셋·양식 ===== -->
+	<insert id="insertPreset">
+		INSERT INTO MOBILE_PREVIEW_PRESET (
+		       PRESET_ID, MEMBER_ID, PLATFORM_NAME, VIEWPORT_WIDTH_PX, FONT_FAMILY, FONT_SIZE_PX, LINE_HEIGHT,
+		       PARAGRAPH_GAP_PX, INDENT_PX, PADDING_X_PX, THEME_MODE, IS_DEFAULT, CREATED_AT, UPDATED_AT)
+		VALUES (
+		       SEQ_PRESET_ID.NEXTVAL, #{memberId}, #{p.platformName,jdbcType=VARCHAR},
+		       #{p.viewportWidthPx,jdbcType=NUMERIC}, #{p.fontFamily,jdbcType=VARCHAR},
+		       #{p.fontSizePx,jdbcType=NUMERIC}, #{p.lineHeight,jdbcType=NUMERIC},
+		       #{p.paragraphGapPx,jdbcType=NUMERIC}, #{p.indentPx,jdbcType=NUMERIC}, #{p.paddingXPx,jdbcType=NUMERIC},
+		       #{p.themeMode,jdbcType=VARCHAR}, #{p.isDefault,jdbcType=CHAR}, SYSTIMESTAMP, SYSTIMESTAMP)
+	</insert>
+
+	<insert id="insertTemplate">
+		INSERT INTO CHARACTER_SHEET_TEMPLATE (TEMPLATE_ID, MEMBER_ID, TEMPLATE_NAME, DESCRIPTION, CREATED_AT, UPDATED_AT)
+		VALUES (#{id}, #{memberId}, #{name,jdbcType=VARCHAR}, #{description,jdbcType=VARCHAR}, SYSTIMESTAMP, SYSTIMESTAMP)
+	</insert>
+
+	<insert id="insertTemplateField">
+		INSERT INTO CHARACTER_SHEET_TEMPLATE_FIELD (
+		       TEMPLATE_FIELD_ID, TEMPLATE_ID, FIELD_NAME, FIELD_TYPE, IS_REQUIRED, DISPLAY_ORDER, HELP_TEXT, OPTIONS_DATA)
+		VALUES (SEQ_TEMPLATE_FIELD_ID.NEXTVAL, #{templateId}, #{f.fieldName,jdbcType=VARCHAR},
+		       #{f.fieldType,jdbcType=VARCHAR}, #{required}, #{f.displayOrder,jdbcType=NUMERIC},
+		       #{f.helpText,jdbcType=VARCHAR}, #{f.optionsData,jdbcType=CLOB})
+	</insert>
+
+	<!-- ===== 작품·회차 ===== -->
+	<insert id="insertNovel">
+		INSERT INTO NOVEL (NOVEL_ID, MEMBER_ID, TITLE, TARGET_WORD_COUNT, DEADLINE, STATUS, DISPLAY_ORDER)
+		VALUES (#{id}, #{memberId}, #{n.title,jdbcType=VARCHAR}, #{n.targetWordCount,jdbcType=NUMERIC},
+		        #{n.deadline,jdbcType=DATE}, #{n.status,jdbcType=VARCHAR}, #{displayOrder})
+	</insert>
+
+	<!-- 복원한 회차의 수정 토큰(UPDATED_AT)은 지금 시각으로 새로 만든다 -->
+	<insert id="insertChapter">
+		INSERT INTO CHAPTER (CHAPTER_ID, NOVEL_ID, CHAPTER_NO, TITLE, CONTENT, WORD_COUNT, UPDATED_AT)
+		VALUES (#{id}, #{novelId}, #{c.chapterNo,jdbcType=NUMERIC}, #{c.title,jdbcType=VARCHAR},
+		        #{c.content,jdbcType=CLOB}, #{wordCount}, SYSTIMESTAMP)
+	</insert>
+
+	<!-- ===== 스토리보드 ===== -->
+	<insert id="insertSbChapter">
+		INSERT INTO STORYBOARD_CHAPTER (STORYBOARD_CHAPTER_ID, NOVEL_ID, CHAPTER_ORDER, TITLE)
+		VALUES (#{id}, #{novelId}, #{c.chapterOrder,jdbcType=NUMERIC}, #{c.title,jdbcType=VARCHAR})
+	</insert>
+
+	<insert id="insertSbItem">
+		INSERT INTO STORYBOARD_ITEM (ITEM_ID, STORYBOARD_CHAPTER_ID, ITEM_TYPE, TITLE, CONTENT, STATUS, NEEDS_CHECK,
+		                             DISPLAY_ORDER)
+		VALUES (#{id}, #{sbChapterId}, #{i.itemType,jdbcType=VARCHAR}, #{i.title,jdbcType=VARCHAR},
+		        #{i.content,jdbcType=CLOB}, #{i.status,jdbcType=VARCHAR}, #{needsCheck}, #{i.displayOrder,jdbcType=NUMERIC})
+	</insert>
+
+	<insert id="insertSbLink">
+		INSERT INTO STORYBOARD_ITEM_CHAPTER (ITEM_CHAPTER_ID, ITEM_ID, CHAPTER_ID, LINK_ROLE, CREATED_AT)
+		VALUES (SEQ_SB_ITEM_CH_ID.NEXTVAL, #{itemId}, #{chapterId}, #{linkRole,jdbcType=VARCHAR}, SYSTIMESTAMP)
+	</insert>
+
+	<insert id="insertSbRelation">
+		INSERT INTO STORYBOARD_ITEM_RELATION (RELATION_ID, SOURCE_ITEM_ID, TARGET_ITEM_ID, RELATION_TYPE)
+		VALUES (SEQ_SB_REL_ID.NEXTVAL, #{sourceId}, #{targetId}, #{relationType,jdbcType=VARCHAR})
+	</insert>
+
+	<!-- ===== 캐릭터 ===== -->
+	<insert id="insertCharacterField">
+		INSERT INTO CHARACTER_FIELD (FIELD_ID, NOVEL_ID, FIELD_NAME, FIELD_TYPE, DISPLAY_ORDER,
+		                             IS_REQUIRED, HELP_TEXT, OPTIONS_DATA, SOURCE_TEMPLATE_ID)
+		VALUES (#{id}, #{novelId}, #{f.fieldName,jdbcType=VARCHAR}, #{f.fieldType,jdbcType=VARCHAR},
+		        #{f.displayOrder,jdbcType=NUMERIC}, #{required}, #{f.helpText,jdbcType=VARCHAR},
+		        #{f.optionsData,jdbcType=CLOB}, #{sourceTemplateId,jdbcType=NUMERIC})
+	</insert>
+
+	<insert id="insertCharacter">
+		INSERT INTO CHARACTER (CHARACTER_ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT, DISPLAY_ORDER)
+		VALUES (#{id}, #{novelId}, #{c.name,jdbcType=VARCHAR}, #{c.age,jdbcType=NUMERIC},
+		        #{c.height,jdbcType=NUMERIC}, #{c.weight,jdbcType=NUMERIC}, #{c.displayOrder,jdbcType=NUMERIC})
+	</insert>
+
+	<insert id="insertCharacterValue">
+		INSERT INTO CHARACTER_FIELD_VALUE (VALUE_ID, CHARACTER_ID, FIELD_ID, FIELD_VALUE)
+		VALUES (SEQ_CHAR_VAL_ID.NEXTVAL, #{characterId}, #{fieldId}, #{value,jdbcType=CLOB})
+	</insert>
+
+	<!-- ===== 세계관 ===== -->
+	<insert id="insertWorldSetting">
+		INSERT INTO WORLD_SETTING (SETTING_ID, NOVEL_ID, CATEGORY, TITLE, CONTENT)
+		VALUES (#{id}, #{novelId}, #{s.category,jdbcType=VARCHAR}, #{s.title,jdbcType=VARCHAR}, #{s.content,jdbcType=CLOB})
+	</insert>
+
+	<insert id="insertWorldRelation">
+		INSERT INTO WORLD_RELATION (RELATION_ID, SOURCE_SETTING_ID, TARGET_SETTING_ID, RELATION_TYPE)
+		VALUES (SEQ_WORLD_REL_ID.NEXTVAL, #{sourceId}, #{targetId}, #{relationType,jdbcType=VARCHAR})
+	</insert>
+
+	<!-- ===== 출판사·계약·정산·메일 ===== -->
+	<insert id="insertPublisher">
+		INSERT INTO PUBLISHER (PUBLISHER_ID, MEMBER_ID, PUBLISHER_NAME, EMAIL)
+		VALUES (#{id}, #{memberId}, #{p.publisherName,jdbcType=VARCHAR}, #{p.email,jdbcType=VARCHAR})
+	</insert>
+
+	<insert id="insertContract">
+		INSERT INTO PUBLISHER_CONTRACT (CONTRACT_ID, NOVEL_ID, PUBLISHER_ID, ROYALTY_RATE, CONTRACT_DATE, CONTRACT_STATUS)
+		VALUES (#{id}, #{novelId}, #{publisherId}, #{c.royaltyRate,jdbcType=NUMERIC}, #{c.contractDate,jdbcType=DATE},
+		        #{c.contractStatus,jdbcType=VARCHAR})
+	</insert>
+
+	<insert id="insertSettlement">
+		INSERT INTO SETTLEMENT (SETTLEMENT_ID, CONTRACT_ID, SETTLEMENT_MONTH, GROSS_AMOUNT, DEDUCTION_AMOUNT, NET_AMOUNT,
+		                        PAYMENT_STATUS, PAYMENT_DUE_DATE, PAID_DATE, MEMO)
+		VALUES (SEQ_SETTLEMENT_ID.NEXTVAL, #{contractId}, #{s.settlementMonth,jdbcType=VARCHAR},
+		        #{s.grossAmount,jdbcType=NUMERIC}, #{s.deductionAmount,jdbcType=NUMERIC}, #{s.netAmount,jdbcType=NUMERIC},
+		        #{s.paymentStatus,jdbcType=VARCHAR}, #{s.paymentDueDate,jdbcType=DATE}, #{s.paidDate,jdbcType=DATE},
+		        #{s.memo,jdbcType=VARCHAR})
+	</insert>
+
+	<!-- 등록일시는 원래 기록 시각을 유지한다 (없으면 지금). 첨부 파일은 복원하지 않는다 -->
+	<insert id="insertMail">
+		INSERT INTO PUBLISHER_MAIL (MAIL_ID, PUBLISHER_ID, NOVEL_ID, CONTACT_NAME, EMAIL_ADDRESS, MAIL_TYPE, DIRECTION,
+		                            SUBJECT, MAIL_AT, PROCESS_STATUS, MEMO, CREATED_AT)
+		VALUES (SEQ_MAIL_ID.NEXTVAL, #{publisherId}, #{novelId,jdbcType=NUMERIC}, #{m.contactName,jdbcType=VARCHAR},
+		        #{m.emailAddress,jdbcType=VARCHAR}, #{m.mailType,jdbcType=VARCHAR}, #{m.direction,jdbcType=VARCHAR},
+		        #{m.subject,jdbcType=VARCHAR}, #{m.mailAt,jdbcType=TIMESTAMP}, #{m.processStatus,jdbcType=VARCHAR},
+		        #{m.memo,jdbcType=VARCHAR}, NVL(#{m.createdAt,jdbcType=TIMESTAMP}, SYSTIMESTAMP))
+	</insert>
+</mapper>

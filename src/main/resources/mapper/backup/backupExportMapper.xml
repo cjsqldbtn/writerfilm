@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+  PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+	전체 백업 조회 (설계서 9). 모두 회원 범위이며 작품 하위 데이터는 삭제되지 않은 작품만 읽는다.
+	CLOB 컬럼은 ClobTypeHandler로 문자열로 읽는다.
+-->
+<mapper namespace="com.ha.writerfilm.backup.BackupExportMapper">
+
+	<sql id="liveNovels">
+		SELECT NOVEL_ID FROM NOVEL WHERE MEMBER_ID = #{memberId} AND IS_DELETED = 0
+	</sql>
+
+	<!-- ===== 회원 설정·프리셋·양식 ===== -->
+	<select id="findWritingSettings" resultType="com.ha.writerfilm.backup.dto.BackupWritingSettings">
+		SELECT MIN_DAILY_COUNT, COUNT_SPACES, INCLUDE_DEADLINE_DAY, EXCLUDE_WEEKENDS
+		  FROM MEMBER
+		 WHERE MEMBER_ID = #{memberId}
+	</select>
+
+	<select id="findPresets" resultType="com.ha.writerfilm.backup.dto.BackupPreset">
+		SELECT PLATFORM_NAME, VIEWPORT_WIDTH_PX, FONT_FAMILY, FONT_SIZE_PX, LINE_HEIGHT,
+		       PARAGRAPH_GAP_PX, INDENT_PX, PADDING_X_PX, THEME_MODE,
+		       CASE WHEN IS_DEFAULT = 'Y' THEN 1 ELSE 0 END AS DEFAULT_PRESET
+		  FROM MOBILE_PREVIEW_PRESET
+		 WHERE MEMBER_ID = #{memberId}
+		 ORDER BY PRESET_ID
+	</select>
+
+	<select id="findTemplates" resultType="com.ha.writerfilm.backup.dto.BackupTemplate">
+		SELECT TEMPLATE_ID AS ID, TEMPLATE_NAME, DESCRIPTION
+		  FROM CHARACTER_SHEET_TEMPLATE
+		 WHERE MEMBER_ID = #{memberId}
+		 ORDER BY TEMPLATE_ID
+	</select>
+
+	<resultMap id="templateFieldMap" type="com.ha.writerfilm.backup.dto.BackupTemplateField" autoMapping="true">
+		<result property="optionsData" column="OPTIONS_DATA" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<select id="findTemplateFields" resultMap="templateFieldMap">
+		SELECT f.TEMPLATE_ID, f.FIELD_NAME, f.FIELD_TYPE, f.IS_REQUIRED AS REQUIRED, f.DISPLAY_ORDER,
+		       f.HELP_TEXT, f.OPTIONS_DATA
+		  FROM CHARACTER_SHEET_TEMPLATE_FIELD f
+		  JOIN CHARACTER_SHEET_TEMPLATE t ON t.TEMPLATE_ID = f.TEMPLATE_ID
+		 WHERE t.MEMBER_ID = #{memberId}
+		 ORDER BY f.TEMPLATE_ID, f.DISPLAY_ORDER, f.TEMPLATE_FIELD_ID
+	</select>
+
+	<!-- ===== 작품·회차 ===== -->
+	<select id="findNovels" resultType="com.ha.writerfilm.backup.dto.BackupNovel">
+		SELECT NOVEL_ID AS ID, TITLE, TARGET_WORD_COUNT, DEADLINE, STATUS, DISPLAY_ORDER
+		  FROM NOVEL
+		 WHERE MEMBER_ID = #{memberId}
+		   AND IS_DELETED = 0
+		 ORDER BY DISPLAY_ORDER, NOVEL_ID DESC
+	</select>
+
+	<resultMap id="chapterMap" type="com.ha.writerfilm.backup.dto.BackupChapter" autoMapping="true">
+		<result property="content" column="CONTENT" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<select id="findChapters" resultMap="chapterMap">
+		SELECT CHAPTER_ID AS ID, NOVEL_ID, CHAPTER_NO, TITLE, CONTENT, WORD_COUNT, UPDATED_AT
+		  FROM CHAPTER
+		 WHERE NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY NOVEL_ID, CHAPTER_NO
+	</select>
+
+	<!-- ===== 스토리보드 ===== -->
+	<select id="findSbChapters" resultType="com.ha.writerfilm.backup.dto.BackupSbChapter">
+		SELECT STORYBOARD_CHAPTER_ID AS ID, NOVEL_ID, CHAPTER_ORDER, TITLE
+		  FROM STORYBOARD_CHAPTER
+		 WHERE NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY NOVEL_ID, CHAPTER_ORDER, STORYBOARD_CHAPTER_ID
+	</select>
+
+	<resultMap id="sbItemMap" type="com.ha.writerfilm.backup.dto.BackupSbItem" autoMapping="true">
+		<result property="content" column="CONTENT" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<select id="findSbItems" resultMap="sbItemMap">
+		SELECT i.ITEM_ID AS ID, i.STORYBOARD_CHAPTER_ID, i.ITEM_TYPE, i.TITLE, i.CONTENT, i.STATUS,
+		       i.NEEDS_CHECK, i.DISPLAY_ORDER
+		  FROM STORYBOARD_ITEM i
+		  JOIN STORYBOARD_CHAPTER c ON c.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		 WHERE c.NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY i.STORYBOARD_CHAPTER_ID, i.DISPLAY_ORDER, i.ITEM_ID
+	</select>
+
+	<select id="findSbLinks" resultType="com.ha.writerfilm.backup.dto.BackupSbLink">
+		SELECT l.ITEM_ID, l.CHAPTER_ID, l.LINK_ROLE
+		  FROM STORYBOARD_ITEM_CHAPTER l
+		  JOIN STORYBOARD_ITEM i ON i.ITEM_ID = l.ITEM_ID
+		  JOIN STORYBOARD_CHAPTER c ON c.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		 WHERE c.NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY l.ITEM_ID, l.ITEM_CHAPTER_ID
+	</select>
+
+	<select id="findSbRelations" resultType="com.ha.writerfilm.backup.dto.BackupSbRelation">
+		SELECT c.NOVEL_ID, r.SOURCE_ITEM_ID, r.TARGET_ITEM_ID, r.RELATION_TYPE
+		  FROM STORYBOARD_ITEM_RELATION r
+		  JOIN STORYBOARD_ITEM i ON i.ITEM_ID = r.SOURCE_ITEM_ID
+		  JOIN STORYBOARD_CHAPTER c ON c.STORYBOARD_CHAPTER_ID = i.STORYBOARD_CHAPTER_ID
+		 WHERE c.NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY r.RELATION_ID
+	</select>
+
+	<!-- ===== 캐릭터 ===== -->
+	<resultMap id="characterFieldMap" type="com.ha.writerfilm.backup.dto.BackupCharacterField" autoMapping="true">
+		<result property="optionsData" column="OPTIONS_DATA" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<!-- 작품별 속성만 (NOVEL_ID가 NULL인 공용 행은 회원 소유를 알 수 없고 화면에서도 쓰지 않으므로 제외) -->
+	<select id="findCharacterFields" resultMap="characterFieldMap">
+		SELECT FIELD_ID AS ID, NOVEL_ID, FIELD_NAME, FIELD_TYPE, DISPLAY_ORDER, IS_REQUIRED AS REQUIRED,
+		       HELP_TEXT, OPTIONS_DATA, SOURCE_TEMPLATE_ID
+		  FROM CHARACTER_FIELD
+		 WHERE NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY NOVEL_ID, DISPLAY_ORDER, FIELD_ID
+	</select>
+
+	<select id="findCharacters" resultType="com.ha.writerfilm.backup.dto.BackupCharacter">
+		SELECT CHARACTER_ID AS ID, NOVEL_ID, NAME, AGE, HEIGHT, WEIGHT, DISPLAY_ORDER
+		  FROM CHARACTER
+		 WHERE NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY NOVEL_ID, DISPLAY_ORDER, CHARACTER_ID
+	</select>
+
+	<resultMap id="characterValueMap" type="com.ha.writerfilm.backup.dto.BackupCharacterValue" autoMapping="true">
+		<result property="value" column="FIELD_VALUE" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<select id="findCharacterValues" resultMap="characterValueMap">
+		SELECT v.CHARACTER_ID, v.FIELD_ID, v.FIELD_VALUE
+		  FROM CHARACTER_FIELD_VALUE v
+		  JOIN CHARACTER ch ON ch.CHARACTER_ID = v.CHARACTER_ID
+		 WHERE ch.NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY v.CHARACTER_ID, v.FIELD_ID
+	</select>
+
+	<!-- ===== 세계관 ===== -->
+	<resultMap id="worldSettingMap" type="com.ha.writerfilm.backup.dto.BackupWorldSetting" autoMapping="true">
+		<result property="content" column="CONTENT" jdbcType="CLOB" javaType="String"
+			typeHandler="org.apache.ibatis.type.ClobTypeHandler"/>
+	</resultMap>
+
+	<select id="findWorldSettings" resultMap="worldSettingMap">
+		SELECT SETTING_ID AS ID, NOVEL_ID, CATEGORY, TITLE, CONTENT
+		  FROM WORLD_SETTING
+		 WHERE NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY NOVEL_ID, SETTING_ID
+	</select>
+
+	<select id="findWorldRelations" resultType="com.ha.writerfilm.backup.dto.BackupWorldRelation">
+		SELECT s.NOVEL_ID, r.SOURCE_SETTING_ID, r.TARGET_SETTING_ID, r.RELATION_TYPE
+		  FROM WORLD_RELATION r
+		  JOIN WORLD_SETTING s ON s.SETTING_ID = r.SOURCE_SETTING_ID
+		 WHERE s.NOVEL_ID IN (<include refid="liveNovels"/>)
+		 ORDER BY r.RELATION_ID
+	</select>
+
+	<!-- ===== 출판사·계약·정산·메일 (v4.6: PUBLISHER.MEMBER_ID) ===== -->
+	<select id="findPublishers" resultType="com.ha.writerfilm.backup.dto.BackupPublisher">
+		SELECT PUBLISHER_ID AS ID, PUBLISHER_NAME, EMAIL
+		  FROM PUBLISHER
+		 WHERE MEMBER_ID = #{memberId}
+		 ORDER BY PUBLISHER_ID
+	</select>
+
+	<!-- 삭제된 작품의 계약은 작품을 복원할 수 없으므로 제외한다 -->
+	<sql id="liveContracts">
+		SELECT pc.CONTRACT_ID
+		  FROM PUBLISHER_CONTRACT pc
+		  JOIN PUBLISHER p ON p.PUBLISHER_ID = pc.PUBLISHER_ID AND p.MEMBER_ID = #{memberId}
+		 WHERE pc.NOVEL_ID IN (<include refid="liveNovels"/>)
+	</sql>
+
+	<select id="findContracts" resultType="com.ha.writerfilm.backup.dto.BackupContract">
+		SELECT CONTRACT_ID AS ID, NOVEL_ID, PUBLISHER_ID, ROYALTY_RATE, CONTRACT_DATE, CONTRACT_STATUS
+		  FROM PUBLISHER_CONTRACT
+		 WHERE CONTRACT_ID IN (<include refid="liveContracts"/>)
+		 ORDER BY CONTRACT_ID
+	</select>
+
+	<select id="findSettlements" resultType="com.ha.writerfilm.backup.dto.BackupSettlement">
+		SELECT SETTLEMENT_ID AS ID, CONTRACT_ID, SETTLEMENT_MONTH, GROSS_AMOUNT, DEDUCTION_AMOUNT, NET_AMOUNT,
+		       PAYMENT_STATUS, PAYMENT_DUE_DATE, PAID_DATE, MEMO
+		  FROM SETTLEMENT
+		 WHERE CONTRACT_ID IN (<include refid="liveContracts"/>)
+		 ORDER BY CONTRACT_ID, SETTLEMENT_MONTH
+	</select>
+
+	<select id="findMails" resultType="com.ha.writerfilm.backup.dto.BackupMail">
+		SELECT m.MAIL_ID AS ID, m.PUBLISHER_ID, m.NOVEL_ID, m.CONTACT_NAME, m.EMAIL_ADDRESS, m.MAIL_TYPE,
+		       m.DIRECTION, m.SUBJECT, m.MAIL_AT, m.PROCESS_STATUS, m.MEMO, m.CREATED_AT
+		  FROM PUBLISHER_MAIL m
+		  JOIN PUBLISHER p ON p.PUBLISHER_ID = m.PUBLISHER_ID
+		 WHERE p.MEMBER_ID = #{memberId}
+		 ORDER BY m.MAIL_ID
+	</select>
+
+	<select id="findMailFiles" resultType="com.ha.writerfilm.backup.dto.BackupMailFile">
+		SELECT f.MAIL_ID, f.ORIGINAL_FILE_NAME, f.CONTENT_TYPE, f.FILE_SIZE, f.UPLOADED_AT
+		  FROM PUBLISHER_MAIL_FILE f
+		  JOIN PUBLISHER_MAIL m ON m.MAIL_ID = f.MAIL_ID
+		  JOIN PUBLISHER p ON p.PUBLISHER_ID = m.PUBLISHER_ID
+		 WHERE p.MEMBER_ID = #{memberId}
+		 ORDER BY f.MAIL_ID, f.MAIL_FILE_ID
+	</select>
+</mapper>

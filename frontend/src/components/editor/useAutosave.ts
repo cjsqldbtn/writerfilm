@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getHTMLFromFragment, type Editor } from '@tiptap/react';
 import type { ChapterConflict, ChapterSaveResult } from '../../api/chapters';
+import { getEditorSettings } from '../../lib/editorSettings';
 import { AutosaveSession, type SaveStatus } from './autosave';
 
 interface Options {
@@ -36,15 +37,23 @@ export function useAutosave({ editor, chapterId, baseUpdatedAt, savedContent, re
     const schema = editor.schema;
     const getContent = () => getHTMLFromFragment(latestDoc.content, schema);
 
-    const session = new AutosaveSession(chapterId, init.baseUpdatedAt, init.savedContent ?? getContent(), getContent, {
-      status: (s, m) => {
-        setStatus(s);
-        setMessage(m);
-        if (s !== 'conflict') setConflict(null);
+    const session = new AutosaveSession(
+      chapterId,
+      init.baseUpdatedAt,
+      init.savedContent ?? getContent(),
+      getContent,
+      {
+        status: (s, m) => {
+          setStatus(s);
+          setMessage(m);
+          if (s !== 'conflict') setConflict(null);
+        },
+        saved: (r, upToDate) => onSavedRef.current(r, upToDate),
+        conflict: (c) => setConflict(c),
       },
-      saved: (r, upToDate) => onSavedRef.current(r, upToDate),
-      conflict: (c) => setConflict(c),
-    });
+      // 환경 설정 > 자동 저장 설정 값을 입력마다 읽는다 (회차를 연 채로 바꿔도 다음 입력부터 적용)
+      () => getEditorSettings().autosaveDelayMs,
+    );
     sessionRef.current = session;
     if (init.restored) session.change();
 
