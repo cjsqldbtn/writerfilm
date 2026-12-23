@@ -318,7 +318,7 @@ export default function EditorPage() {
       );
     }
     main = (
-      <div className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC] dark:bg-slate-950">
+      <div className="flex-1 flex flex-col min-w-0 bg-slate-50 dark:bg-slate-950">
         {!listOpen && (
           <div className="px-3 py-2 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800">
             <button

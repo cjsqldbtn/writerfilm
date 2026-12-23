@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   if (startupError && !member && !loading) {
     return (
-      <div className="h-screen flex items-center justify-center p-6 bg-[#F8FAFC] dark:bg-slate-950">
+      <div className="h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-950">
         <div className="text-center space-y-3 max-w-sm">
           <p className="text-sm font-semibold text-red-600 dark:text-red-400">로그인 정보를 확인하지 못했습니다.</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">{startupError}</p>

@@ -90,7 +90,7 @@ export default function AppLayout() {
     <div className="h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans">
       {mobileOpen && <div className="fixed inset-0 bg-black/30 z-30 lg:hidden" onClick={() => setMobileOpen(false)} />}
       <aside
-        className={`fixed lg:static z-40 inset-y-0 left-0 w-64 ${collapsed ? 'lg:w-16' : ''} shrink-0 flex flex-col transition-[width,transform] bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 ${
+        className={`fixed lg:static z-40 inset-y-0 left-0 w-64 ${collapsed ? 'lg:w-16' : ''} shrink-0 flex flex-col transition-[width,transform] bg-slate-100 dark:bg-slate-925 border-r border-slate-200/80 dark:border-slate-800 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -99,7 +99,7 @@ export default function AppLayout() {
             collapsed ? 'lg:px-0 lg:justify-center' : ''
           }`}
         >
-          <span className={`font-bold text-sm whitespace-nowrap ${wide}`}>✒️ 집필 관리</span>
+          <span className={`font-serif font-bold text-[15px] tracking-tight whitespace-nowrap ${wide}`}>집필 관리</span>
           <button className="lg:hidden p-1" onClick={() => setMobileOpen(false)} aria-label="메뉴 닫기">
             <X className="w-4 h-4" />
           </button>
@@ -119,7 +119,7 @@ export default function AppLayout() {
           <div className="hidden lg:flex justify-center py-3">
             <button
               onClick={() => navigate('/novels')}
-              className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-xs font-bold text-indigo-600 dark:text-indigo-400"
+              className="w-9 h-9 rounded-xl bg-white dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800 flex items-center justify-center text-xs font-bold text-indigo-600 dark:text-indigo-400"
               title={selected ? `현재 작품: ${selected.title}${progress == null ? '' : ` (${progress}%)`}` : '작품 관리'}
               aria-label={selected ? `현재 작품: ${selected.title}` : '작품 관리'}
             >
@@ -129,7 +129,7 @@ export default function AppLayout() {
         )}
 
         <div className={`p-3 ${wide}`}>
-          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
+          <div className="p-3 rounded-xl bg-white dark:bg-slate-850 border border-slate-200/70 dark:border-slate-800">
             <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-1">현재 선택 작품</div>
             {novels.length === 0 ? (
               <button className="text-xs font-semibold text-indigo-600" onClick={() => navigate('/novels')}>
@@ -166,7 +166,7 @@ export default function AppLayout() {
             <div key={i} className="space-y-0.5">
               {g.group && (
                 <>
-                  <div className={`px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 whitespace-nowrap ${wide}`}>
+                  <div className={`px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500 whitespace-nowrap ${wide}`}>
                     {g.group}
                   </div>
                   {collapsed && <div className="hidden lg:block mx-2 mb-1.5 border-t border-slate-200/80 dark:border-slate-800" />}
@@ -184,8 +184,8 @@ export default function AppLayout() {
                       collapsed ? 'lg:justify-center lg:px-0' : ''
                     } ${
                       isActive
-                        ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-white text-indigo-700 ring-1 ring-slate-200 dark:bg-slate-850 dark:text-indigo-300 dark:ring-slate-800 font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-850'
                     }`
                   }
                 >
@@ -221,12 +221,12 @@ export default function AppLayout() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="h-14 px-4 lg:px-6 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <header className="h-14 px-4 lg:px-6 bg-slate-50 dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button onClick={() => setMobileOpen(true)} className="lg:hidden p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="메뉴 열기">
               <Menu className="w-5 h-5" />
             </button>
-            <h2 className="text-sm font-bold truncate">{title}</h2>
+            <h2 className="font-serif text-[15px] font-bold tracking-tight truncate">{title}</h2>
           </div>
           <button
             onClick={() => navigate('/editor')}

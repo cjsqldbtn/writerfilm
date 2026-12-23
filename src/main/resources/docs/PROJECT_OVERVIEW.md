@@ -1,6 +1,6 @@
 # PROJECT_OVERVIEW — 웹소설 통합 집필 관리 시스템 (writerfilm)
 
-> 최종 갱신: 2026-12-22 · 기준 문서: 설계서 v4.6, `테이블 sql.txt`, `DB변경_v4.2.sql` ~ `DB변경_v4.6.sql`
+> 최종 갱신: 2026-12-23 · 기준 문서: 설계서 v4.7, `테이블 sql.txt`, `DB변경_v4.2.sql` ~ `DB변경_v4.6.sql`
 
 개인 웹소설 작가 한 명이 여러 기기에서 작품 기획, 집필, 일정, 통계를 관리하는 웹 프로그램입니다(설계서 1장).
 현재 저장소에는 **1단계 MVP**(백엔드 API + React 화면)와 v4.2 보완(사용자 설정, 작품 소프트 삭제, 과거 일정 스냅샷, 주말 제외, 기간 휴식 일괄 삭제, 월·연 집계)이 구현되어 있습니다.
@@ -18,9 +18,10 @@
 | Database | Oracle Database 11g / ojdbc6 11.2.0.4 | 시퀀스 PK, `ROWNUM` 페이징, `OFFSET/FETCH`와 IDENTITY 사용 안 함 |
 | 인증 | Spring Security + JWT (jjwt 0.12.6) + BCrypt | STATELESS |
 | 문서 출력 | Apache POI 6.0.1(poi-ooxml), OpenHTMLtoPDF 1.3.2(PDFBox 3) | v4.6: 정산 XLSX, 원고 DOCX/PDF. PDF 글꼴은 `resources/fonts/` Noto Sans KR 보통·굵게(OFL) |
-| 기타 | Lombok, Thymeleaf(의존성만 있고 미사용) | |
+| 기타 | Lombok | Thymeleaf는 v4.7에서 제거 |
+| 배포 | Nginx (정적 파일 + `/api/` 프록시) | 설정 예시 `deploy/nginx/writerfilm.conf`. 같은 도메인이라 CORS 없음 |
 | Frontend | React 19 + TypeScript + Vite 8 | 설계서 2.1. Node는 fnm으로 관리(v26) |
-| UI | Tailwind CSS v4, lucide-react | v3.html 목업과 같은 디자인 체계, 다크 모드 |
+| UI | Tailwind CSS v4, lucide-react | v4.7 '차분한 종이' 테마: `index.css`의 `@theme`에서 slate·indigo 등 색 단계와 모서리·그림자 값을 바꿔 전체에 적용. 다크 모드 |
 | Editor | TipTap v3 (StarterKit) | 리치 텍스트 에디터 (설계서 5.2) |
 | HTTP / 라우팅 | axios, react-router-dom 7 | |
 | Test | JUnit 5 | 백엔드 순수 로직 단위 테스트 + DB 연동 컨텍스트 테스트 1개. 프론트는 타입 검사(tsc)만 있음 |
@@ -31,6 +32,7 @@
 writerfilm/
 ├── build.gradle, settings.gradle, gradlew(.bat)
 ├── frontend/                         React + TS + Vite 앱 (3장-2 참고)
+├── deploy/nginx/writerfilm.conf      Nginx 배포 설정 예시 (v4.7)
 └── src/
     ├── main/java/com/ha/writerfilm/
     │   ├── WriterfilmApplication.java
@@ -184,11 +186,13 @@ npm run typecheck                     # tsc 타입 검사
 npm run build                         # dist/ 생성
 ```
 
+배포(Nginx): `frontend`에서 `npm run build` → `dist/` 내용을 Nginx `root` 폴더(예: `/var/www/writerfilm`)에 복사, `./gradlew bootJar`로 만든 jar를 서버에서 실행(8090, 외부에 열지 않음), `deploy/nginx/writerfilm.conf`의 도메인·인증서 경로를 바꿔 설치합니다. 첨부 파일 폴더는 `APP_FILE_ROOT` 환경 변수로 지정하고 백업 대상에 포함합니다.
+
 DB 스키마는 `docs/테이블 sql.txt`(신규 설치용 전체 DDL)를 기준으로 합니다. 기존 DB는 `docs/DB변경_v4.2.sql` → `v4.3` → `v4.4` → `v4.5` → `v4.6` 순서로 변경합니다. 코드에서 DDL을 실행하지 않습니다.
 
 ## 6. 관련 문서
 
-- `웹소설_통합_집필_관리_시스템_설계서_v4.6.md`: 기능 요구사항 (13장에 버전별 변경 요약)
+- `웹소설_통합_집필_관리_시스템_설계서_v4.7.md`: 기능 요구사항 (13장에 버전별 변경 요약)
 - `테이블 sql.txt`: Oracle 전체 DDL (스키마 기준, 한글 ERD 정의서는 v4.2부터 관리하지 않음)
 - `DB변경_v4.2.sql` ~ `DB변경_v4.6.sql`: v4.1 DB → v4.2 → v4.3 → v4.4 → v4.5 → v4.6 변경 SQL (순서대로 실행)
 - `작업규칙.md`: DB 변경, 의존성 추가, 범위 외 기능은 보고하고 승인을 받음

@@ -37,10 +37,10 @@ export default function LoginPage() {
   const onLoggedIn = () => navigate('/', { replace: true });
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex items-center justify-center px-4 py-10 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-6">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm mb-3">
+          <div className="w-12 h-12 rounded-xl bg-indigo-700 text-white flex items-center justify-center mb-3">
             <Feather className="w-6 h-6" />
           </div>
           <h1 className="text-lg font-bold tracking-tight">웹소설 집필 관리</h1>
