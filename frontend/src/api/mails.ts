@@ -111,7 +111,7 @@ export interface MailUploadResult {
 
 /** 서버 설정(app.file.*)과 같은 업로드 제한 - 화면에서 먼저 검사하고 서버가 다시 검사한다 */
 export const FILE_RULES = {
-  extensions: ['eml', 'pdf', 'docx', 'hwp', 'txt', 'jpg', 'png', 'zip'],
+  extensions: ['eml', 'pdf', 'docx', 'xlsx', 'hwp', 'txt', 'jpg', 'png', 'zip'],
   maxSizeBytes: 20 * 1024 * 1024,
   maxPerUpload: 10,
   maxPerMail: 50,

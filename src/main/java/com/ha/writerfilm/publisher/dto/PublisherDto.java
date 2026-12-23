@@ -24,7 +24,7 @@ public class PublisherDto {
     private String contractState;
     /** '계약 출판사' 라벨 여부: 유효(ACTIVE) 계약이 있음 */
     private boolean contracted;
-    /** 화면 표시용 라벨: 계약 출판사 / 계약 협의중 / 계약 종료 / 미계약 */
+    /** 화면 표시용 라벨: 계약 출판사 / 협의 중 / 계약 종료 / 미계약 */
     private String contractLabel;
     /** 기준 계약 목록 (계약일 최신순) */
     private List<ContractDto> contracts;

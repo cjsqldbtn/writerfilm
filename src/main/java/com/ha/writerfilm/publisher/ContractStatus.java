@@ -6,7 +6,7 @@ import com.ha.writerfilm.common.exception.ApiException;
 
 /** PUBLISHER_CONTRACT.CONTRACT_STATUS (CK_CONT_STATUS) */
 public enum ContractStatus {
-    NEGOTIATING("협의중"), ACTIVE("유효"), ENDED("종료"), CANCELLED("취소");
+    NEGOTIATING("협의 중"), ACTIVE("계약 중"), ENDED("계약 종료"), CANCELLED("계약 취소");
 
     private final String label;
 

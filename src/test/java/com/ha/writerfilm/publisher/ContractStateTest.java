@@ -34,7 +34,7 @@ class ContractStateTest {
         assertTrue(ContractState.contracted(List.of(ENDED, ACTIVE)));
         assertFalse(ContractState.contracted(List.of(NEGOTIATING)));
         assertEquals("계약 출판사", ContractState.label(ContractFilter.ACTIVE, true));
-        assertEquals("계약 협의중", ContractState.label(ContractFilter.ACTIVE, false));
+        assertEquals("협의 중", ContractState.label(ContractFilter.ACTIVE, false));
         assertEquals("계약 종료", ContractState.label(ContractFilter.ENDED, false));
         assertEquals("미계약", ContractState.label(ContractFilter.NONE, false));
     }

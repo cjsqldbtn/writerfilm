@@ -5,20 +5,16 @@ export type ContractStatus = 'NEGOTIATING' | 'ACTIVE' | 'ENDED' | 'CANCELLED';
 
 export const CONTRACT_STATUSES: ContractStatus[] = ['NEGOTIATING', 'ACTIVE', 'ENDED', 'CANCELLED'];
 
-export const CONTRACT_STATUS_LABEL: Record<ContractStatus, string> = {
-  NEGOTIATING: '협의중',
-  ACTIVE: '유효',
-  ENDED: '종료',
-  CANCELLED: '취소',
-};
+/** 계약 상태 이름은 작품 삭제 경고와 같은 것을 쓴다 (api/novels.ts, v4.6 R2) */
+export { CONTRACT_STATUS_LABEL } from './novels';
 
-/** 계약 상태 분류 / 필터 (설계서 5.10): ACTIVE = 협의중·유효 계약 있음, ENDED = 종료·취소뿐, NONE = 계약 없음 */
+/** 계약 상태 분류 / 필터 (설계서 5.10): ACTIVE = 협의 중·계약 중인 계약 있음, ENDED = 계약 종료·취소뿐, NONE = 계약 없음 */
 export type ContractState = 'ACTIVE' | 'ENDED' | 'NONE';
 export type ContractFilter = 'ALL' | ContractState;
 
 export const CONTRACT_FILTER_LABEL: Record<ContractFilter, string> = {
   ALL: '전체',
-  ACTIVE: '계약 진행·유효',
+  ACTIVE: '협의 중·계약 중',
   ENDED: '계약 종료',
   NONE: '미계약',
 };

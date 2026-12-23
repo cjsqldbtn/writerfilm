@@ -12,12 +12,8 @@ export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
 
 export type ContractStatus = 'NEGOTIATING' | 'ACTIVE' | 'ENDED' | 'CANCELLED';
 
-export const CONTRACT_STATUS_LABEL: Record<ContractStatus, string> = {
-  NEGOTIATING: '협의중',
-  ACTIVE: '유효',
-  ENDED: '종료',
-  CANCELLED: '취소',
-};
+/** 계약 상태 이름은 작품 삭제 경고와 같은 것을 쓴다 (api/novels.ts, v4.6 R2) */
+export { CONTRACT_STATUS_LABEL } from './novels';
 
 /** GET /api/settlements/contract-options (삭제되지 않은 작품의 계약) */
 export interface ContractOption {

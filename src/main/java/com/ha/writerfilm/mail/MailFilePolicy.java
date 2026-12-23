@@ -36,12 +36,14 @@ public class MailFilePolicy {
     public static final String OCTET_STREAM = "application/octet-stream";
 
     private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     /** 확장자 → 저장할 표준 MIME 타입 */
     private static final Map<String, String> CANONICAL = Map.of(
             "eml", "message/rfc822",
             "pdf", "application/pdf",
             "docx", DOCX,
+            "xlsx", XLSX,
             "hwp", "application/x-hwp",
             "txt", "text/plain",
             "jpg", "image/jpeg",
@@ -53,6 +55,7 @@ public class MailFilePolicy {
             "eml", Set.of("message/rfc822", "text/plain", "application/vnd.ms-outlook"),
             "pdf", Set.of("application/pdf", "application/x-pdf"),
             "docx", Set.of(DOCX, "application/zip", "application/x-zip-compressed"),
+            "xlsx", Set.of(XLSX, "application/zip", "application/x-zip-compressed"),
             "hwp", Set.of("application/x-hwp", "application/haansofthwp", "application/vnd.hancom.hwp",
                     "application/hwp", "application/x-hwp-v5"),
             "txt", Set.of("text/plain"),
@@ -206,7 +209,7 @@ public class MailFilePolicy {
             case "pdf" -> indexOf(head, PDF) >= 0;
             case "png" -> startsWith(head, PNG);
             case "jpg" -> startsWith(head, JPG);
-            case "docx", "zip" -> isZip(head);
+            case "docx", "xlsx", "zip" -> isZip(head);
             case "hwp" -> startsWith(head, OLE) || isZip(head); // HWP 5.0(OLE 복합 문서) 또는 HWPX(ZIP)
             case "txt", "eml" -> looksLikeText(head);
             default -> true;

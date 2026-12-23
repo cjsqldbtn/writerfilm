@@ -90,7 +90,7 @@ export default function PublishersPage() {
             <Building2 className="w-5 h-5 text-indigo-500" /> 출판사 · 계약
           </h1>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            계약 여부는 등록한 출판 계약으로 판단합니다. '유효' 계약이 있으면 계약 출판사로 표시됩니다.
+            계약 여부는 등록한 출판 계약으로 판단합니다. '계약 중'인 계약이 있을 때만 계약 출판사로 표시됩니다.
           </p>
         </div>
         <div className="flex gap-2">

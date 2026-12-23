@@ -95,7 +95,7 @@ export default function ContractFormModal({ publisher, contract, novels, default
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-[11px] text-slate-400">'유효' 계약이 있으면 출판사에 '계약 출판사' 라벨이 표시됩니다.</p>
+        <p className="mt-1.5 text-[11px] text-slate-400">'계약 중'인 계약이 있으면 출판사에 '계약 출판사' 라벨이 표시됩니다.</p>
       </fieldset>
     </ModalShell>
   );

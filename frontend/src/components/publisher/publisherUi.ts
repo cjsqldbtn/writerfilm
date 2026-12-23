@@ -11,7 +11,7 @@ export const CONTRACT_STATUS_BADGE: Record<ContractStatus, string> = {
   CANCELLED: 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300',
 };
 
-/** 출판사 계약 라벨 색 (계약 출판사 / 계약 협의중 / 계약 종료 / 미계약) */
+/** 출판사 계약 라벨 색 (계약 출판사 / 협의 중 / 계약 종료 / 미계약) */
 export function publisherLabelClass(p: Pick<Publisher, 'contracted' | 'contractState'>): string {
   if (p.contracted) return 'bg-emerald-600 text-white';
   if (p.contractState === 'ACTIVE') return 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300';

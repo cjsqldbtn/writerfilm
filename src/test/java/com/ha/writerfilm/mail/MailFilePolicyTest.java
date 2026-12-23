@@ -57,6 +57,15 @@ class MailFilePolicyTest {
     }
 
     @Test
+    void xlsxAllowedWhenConfigured() {
+        MailFilePolicy p = new MailFilePolicy("eml,pdf,docx,xlsx,hwp,txt,jpg,png,zip", MAX);
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                p.check("정산.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 10, ZIP).contentType());
+        bad(() -> p.check("가짜.xlsx", null, 10, PDF));
+        bad(() -> policy.check("정산.xlsx", null, 10, ZIP)); // 설정에 없으면 거부
+    }
+
+    @Test
     void rejectsExtensionSizeTypeAndSignatureMismatch() {
         bad(() -> policy.check("run.exe", null, 10, new byte[] { 'M', 'Z' }));
         bad(() -> policy.check("noext", null, 10, PDF));

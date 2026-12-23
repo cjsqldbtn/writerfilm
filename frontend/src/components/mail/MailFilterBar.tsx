@@ -126,7 +126,7 @@ export default function MailFilterBar({ value, publishers, novels, onChange }: P
           <span className={lab}>계약 상태</span>
           <select value={value.contractStatus} onChange={(e) => set('contractStatus', e.target.value as MailFilters['contractStatus'])} className={sel}>
             <option value="">전체</option>
-            <option value="ACTIVE">계약 진행·유효</option>
+            <option value="ACTIVE">협의 중·계약 중</option>
             <option value="ENDED">계약 종료</option>
             <option value="NONE">미계약</option>
           </select>

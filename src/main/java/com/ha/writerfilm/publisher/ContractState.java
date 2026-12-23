@@ -31,7 +31,7 @@ public final class ContractState {
             return "계약 출판사";
         }
         return switch (state) {
-            case ACTIVE -> "계약 협의중";
+            case ACTIVE -> "협의 중";
             case ENDED -> "계약 종료";
             default -> "미계약";
         };
